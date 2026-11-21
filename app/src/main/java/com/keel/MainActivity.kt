@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -101,63 +100,45 @@ class MainActivity : AppCompatActivity() {
     // ── UI state ──────────────────────────────────────────────────────────────
 
     private fun refresh() {
-        val a11y     = isAccessibilityEnabled()
-        val vpn      = isVpnRunning()
+        val a11y      = isAccessibilityEnabled()
+        val vpn       = isVpnRunning()
+        val admin     = isAdminActive()
         val allActive = a11y && vpn
         val anyLocked = LockManager.ALL_PKGS.any { LockManager.isAppLocked(this, it) }
 
-        b.frameShield.background = ContextCompat.getDrawable(
-            this,
-            if (allActive && !anyLocked) R.drawable.bg_shield_circle
-            else R.drawable.bg_shield_circle_inactive
-        )
-        b.ivShield.imageTintList = ColorStateList.valueOf(
-            ContextCompat.getColor(this, when {
-                anyLocked -> R.color.status_inactive
-                allActive -> R.color.shield_active
-                else      -> R.color.shield_inactive
-            })
-        )
+        if (allActive) {
+            b.layoutSetup.visibility  = View.GONE
+            b.layoutActive.visibility = View.VISIBLE
+            refreshStreak()
+            refreshAppRows()
+        } else {
+            b.layoutSetup.visibility  = View.VISIBLE
+            b.layoutActive.visibility = View.GONE
 
-        when {
-            anyLocked -> {
-                b.tvStatus.text = "Some Apps Locked"
-                b.tvStatus.setTextColor(ContextCompat.getColor(this, R.color.status_inactive))
-                b.tvSubtitle.text = "Tap a locked app below to unlock"
+            val steps = (if (a11y) 1 else 0) + (if (vpn) 1 else 0) + (if (admin) 1 else 0)
+            b.progressSetup.progress = steps
+            b.tvProgressNum.text = "$steps/3"
+
+            fun stepColor(done: Boolean) =
+                ContextCompat.getColor(this, if (done) R.color.status_active else R.color.text_secondary)
+
+            b.tvA11yStatus.text  = if (a11y)  "✓ Active" else "Not enabled"
+            b.tvA11yStatus.setTextColor(stepColor(a11y))
+            b.tvVpnStatus.text   = if (vpn)   "✓ Active" else "Not started"
+            b.tvVpnStatus.setTextColor(stepColor(vpn))
+            b.tvAdminStatus.text = if (admin) "✓ Active" else "Not set"
+            b.tvAdminStatus.setTextColor(stepColor(admin))
+
+            b.btnEnable.text = when {
+                !a11y  -> "Enable Accessibility Service →"
+                !vpn   -> "Start DNS Filter →"
+                !admin -> "Grant Device Admin →"
+                else   -> "All set!"
             }
-            allActive -> {
-                b.tvStatus.text = "Protection Active"
-                b.tvStatus.setTextColor(ContextCompat.getColor(this, R.color.status_active))
-                b.tvSubtitle.text = "Your phone is fully protected"
-            }
-            else -> {
-                b.tvStatus.text = "Setup Required"
-                b.tvStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warning))
-                b.tvSubtitle.text = "Complete the steps below"
-            }
-        }
-
-        b.tvA11yStatus.text = if (a11y) "● Active" else "● Not enabled"
-        b.tvA11yStatus.setTextColor(
-            ContextCompat.getColor(this, if (a11y) R.color.status_active else R.color.status_inactive)
-        )
-        b.tvVpnStatus.text = if (vpn) "● Active" else "● Not started"
-        b.tvVpnStatus.setTextColor(
-            ContextCompat.getColor(this, if (vpn) R.color.status_active else R.color.status_inactive)
-        )
-
-        b.cardApps.visibility = if (allActive) View.VISIBLE else View.GONE
-        if (allActive) refreshStreak() else b.cardStreak.visibility = View.GONE
-        refreshAppRows()
-
-        b.btnEnable.visibility = when {
-            allActive -> View.GONE
-            !a11y -> { b.btnEnable.text = "Enable Accessibility Service →"; View.VISIBLE }
-            else  -> { b.btnEnable.text = "Start DNS Filter →"; View.VISIBLE }
         }
 
         handler.removeCallbacks(tickRunnable)
-        if (anyLocked) handler.postDelayed(tickRunnable, 1_000L)
+        if (anyLocked && allActive) handler.postDelayed(tickRunnable, 1_000L)
     }
 
     private fun refreshAppRows() {
@@ -361,10 +342,10 @@ class MainActivity : AppCompatActivity() {
     // ── Setup ─────────────────────────────────────────────────────────────────
 
     private fun handleSetupTap() {
-        if (!isAccessibilityEnabled()) {
-            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        } else {
-            requestVpnAndStart()
+        when {
+            !isAccessibilityEnabled() -> startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            !isVpnRunning()           -> requestVpnAndStart()
+            else                      -> requestDeviceAdmin()
         }
     }
 
@@ -388,6 +369,11 @@ class MainActivity : AppCompatActivity() {
             contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
         return enabled.split(":").any { it.equals(id, ignoreCase = true) }
+    }
+
+    private fun isAdminActive(): Boolean {
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        return dpm.isAdminActive(adminComponent)
     }
 
     private fun isVpnRunning(): Boolean {

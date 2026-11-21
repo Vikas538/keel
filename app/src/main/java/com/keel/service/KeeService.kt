@@ -65,6 +65,12 @@ class KeeService : AccessibilityService() {
         private val MONITORED_PKGS = setOf(
             PKG_BRAVE, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
         )
+
+        private val SETTINGS_PKGS = setOf(
+            "com.android.settings",
+            "com.coloros.settings",
+            "com.oppo.settings",
+        )
     }
 
     private var lastBlockMs = 0L
@@ -82,7 +88,7 @@ class KeeService : AccessibilityService() {
             performBlock()
             return
         }
-        if (pkg == "com.android.settings") { checkSettings(event); return }
+        if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
         when (pkg) {
             PKG_BRAVE    -> checkBrave(event)
             PKG_TWITTER  -> checkTwitter()
@@ -266,6 +272,11 @@ class KeeService : AccessibilityService() {
     private fun checkSettings(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        val className = event.className?.toString() ?: ""
+        val isProtectedScreen =
+            className.contains("Accessibility", ignoreCase = true) ||
+            className.contains("DeviceAdmin", ignoreCase = true)
+        if (!isProtectedScreen) return
         val root = rootInActiveWindow ?: return
         if (root.findAccessibilityNodeInfosByText("Keel").isNotEmpty()) {
             performGlobalAction(GLOBAL_ACTION_BACK)

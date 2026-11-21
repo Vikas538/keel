@@ -10,6 +10,12 @@ object LockManager {
     const val DUMMY_PASSWORD  = "0000"
     const val STRIKES_TO_LOCK = 3
 
+    fun getAdminPassword(ctx: Context): String =
+        prefs(ctx).getString("admin_password", DUMMY_PASSWORD) ?: DUMMY_PASSWORD
+
+    fun setAdminPassword(ctx: Context, password: String) =
+        prefs(ctx).edit().putString("admin_password", password).apply()
+
     // 1h → 3h → 9h → 24h (cap)
     private val DURATIONS_MS = longArrayOf(
         3_600_000L,

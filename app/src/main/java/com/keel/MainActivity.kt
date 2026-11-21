@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
         b.btnEnable.setOnClickListener { handleSetupTap() }
+        b.tvChangeAdminPass.setOnClickListener { showChangeAdminPasswordDialog() }
         appRows.forEach { row ->
             row.row.setOnClickListener {
                 if (LockManager.isAppLocked(this, row.pkg)) showUnlockDialog(row.pkg)
@@ -234,6 +235,46 @@ class MainActivity : AppCompatActivity() {
                 }
             )
         }
+    }
+
+    // ── Change admin password ─────────────────────────────────────────────────
+
+    private fun showChangeAdminPasswordDialog() {
+        val currentInput = EditText(this).apply {
+            hint = "Current password"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(48, 32, 48, 16)
+        }
+        val newInput = EditText(this).apply {
+            hint = "New password"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(48, 16, 48, 32)
+        }
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(currentInput)
+            addView(newInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Change Protection Password")
+            .setMessage("This password is required to remove Keel's admin access.")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                val current = currentInput.text.toString()
+                val new = newInput.text.toString()
+                if (current != com.keel.lock.LockManager.getAdminPassword(this)) {
+                    Toast.makeText(this, "Wrong current password.", Toast.LENGTH_SHORT).show()
+                } else if (new.isBlank()) {
+                    Toast.makeText(this, "New password cannot be empty.", Toast.LENGTH_SHORT).show()
+                } else {
+                    com.keel.lock.LockManager.setAdminPassword(this, new)
+                    Toast.makeText(this, "Protection password updated.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     // ── Battery exemption (stops OPPO Hans from killing the service) ──────────

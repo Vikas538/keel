@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
         b.btnEnable.setOnClickListener { handleSetupTap() }
         b.tvChangeAdminPass.setOnClickListener { showChangeAdminPasswordDialog() }
+        b.tvRemoveAdmin.setOnClickListener { showRemoveAdminDialog() }
         appRows.forEach { row ->
             row.row.setOnClickListener {
                 if (LockManager.isAppLocked(this, row.pkg)) showUnlockDialog(row.pkg)
@@ -271,6 +272,32 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     com.keel.lock.LockManager.setAdminPassword(this, new)
                     Toast.makeText(this, "Protection password updated.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ── Remove admin ──────────────────────────────────────────────────────────
+
+    private fun showRemoveAdminDialog() {
+        val input = EditText(this).apply {
+            hint = "Protection password"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(48, 32, 48, 32)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Remove Protection")
+            .setMessage("Enter the protection password to disable admin and allow uninstall.")
+            .setView(input)
+            .setPositiveButton("Remove") { _, _ ->
+                if (input.text.toString() != com.keel.lock.LockManager.getAdminPassword(this)) {
+                    Toast.makeText(this, "Wrong password.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val dpm = getSystemService(DevicePolicyManager::class.java)
+                    dpm.removeActiveAdmin(adminComponent)
+                    Toast.makeText(this, "Admin removed. You can now uninstall Keel.", Toast.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton("Cancel", null)

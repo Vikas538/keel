@@ -16,6 +16,25 @@ object LockManager {
     fun setAdminPassword(ctx: Context, password: String) =
         prefs(ctx).edit().putString("admin_password", password).apply()
 
+    fun getStreakDays(ctx: Context): Int {
+        val p = prefs(ctx)
+        if (!p.contains("streak_start_ms"))
+            p.edit().putLong("streak_start_ms", System.currentTimeMillis()).apply()
+        val start = p.getLong("streak_start_ms", System.currentTimeMillis())
+        return ((System.currentTimeMillis() - start) / 86_400_000L).toInt()
+    }
+
+    fun getBestStreak(ctx: Context): Int = prefs(ctx).getInt("best_streak", 0)
+
+    fun resetStreak(ctx: Context) {
+        val p = prefs(ctx)
+        val current = getStreakDays(ctx)
+        p.edit()
+            .putInt("best_streak", maxOf(p.getInt("best_streak", 0), current))
+            .putLong("streak_start_ms", System.currentTimeMillis())
+            .apply()
+    }
+
     // 1h → 3h → 9h → 24h (cap)
     private val DURATIONS_MS = longArrayOf(
         3_600_000L,
@@ -34,6 +53,7 @@ object LockManager {
     fun addStrike(ctx: Context, pkg: String) {
         val p = prefs(ctx)
         if (isAppLocked(ctx, pkg)) return
+        resetStreak(ctx)
         val s = p.getInt("${pkg}_strikes", 0) + 1
         if (s >= STRIKES_TO_LOCK) triggerLock(ctx, p, pkg)
         else p.edit().putInt("${pkg}_strikes", s).apply()

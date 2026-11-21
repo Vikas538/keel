@@ -30,6 +30,9 @@ public final class ActivityMainBinding implements ViewBinding {
   public final LinearLayout cardApps;
 
   @NonNull
+  public final LinearLayout cardStreak;
+
+  @NonNull
   public final TextView dotBrave1;
 
   @NonNull
@@ -93,13 +96,31 @@ public final class ActivityMainBinding implements ViewBinding {
   public final TextView tvAppName;
 
   @NonNull
+  public final TextView tvBestStreak;
+
+  @NonNull
   public final TextView tvBraveStatus;
+
+  @NonNull
+  public final TextView tvChangeAdminPass;
 
   @NonNull
   public final TextView tvRedditStatus;
 
   @NonNull
+  public final TextView tvRemoveAdmin;
+
+  @NonNull
   public final TextView tvStatus;
+
+  @NonNull
+  public final TextView tvStreakCount;
+
+  @NonNull
+  public final TextView tvStreakEmoji;
+
+  @NonNull
+  public final TextView tvStreakMotivation;
 
   @NonNull
   public final TextView tvSubtitle;
@@ -120,20 +141,24 @@ public final class ActivityMainBinding implements ViewBinding {
   public final TextView tvXStatus;
 
   private ActivityMainBinding(@NonNull ScrollView rootView, @NonNull MaterialButton btnEnable,
-      @NonNull LinearLayout cardApps, @NonNull TextView dotBrave1, @NonNull TextView dotBrave2,
-      @NonNull TextView dotBrave3, @NonNull TextView dotReddit1, @NonNull TextView dotReddit2,
-      @NonNull TextView dotReddit3, @NonNull TextView dotTelegram1, @NonNull TextView dotTelegram2,
-      @NonNull TextView dotTelegram3, @NonNull TextView dotX1, @NonNull TextView dotX2,
-      @NonNull TextView dotX3, @NonNull FrameLayout frameShield, @NonNull ImageView ivShield,
-      @NonNull LinearLayout layoutCards, @NonNull LinearLayout rowBrave,
-      @NonNull LinearLayout rowReddit, @NonNull LinearLayout rowTelegram,
-      @NonNull LinearLayout rowX, @NonNull TextView tvA11yStatus, @NonNull TextView tvAppName,
-      @NonNull TextView tvBraveStatus, @NonNull TextView tvRedditStatus, @NonNull TextView tvStatus,
+      @NonNull LinearLayout cardApps, @NonNull LinearLayout cardStreak, @NonNull TextView dotBrave1,
+      @NonNull TextView dotBrave2, @NonNull TextView dotBrave3, @NonNull TextView dotReddit1,
+      @NonNull TextView dotReddit2, @NonNull TextView dotReddit3, @NonNull TextView dotTelegram1,
+      @NonNull TextView dotTelegram2, @NonNull TextView dotTelegram3, @NonNull TextView dotX1,
+      @NonNull TextView dotX2, @NonNull TextView dotX3, @NonNull FrameLayout frameShield,
+      @NonNull ImageView ivShield, @NonNull LinearLayout layoutCards,
+      @NonNull LinearLayout rowBrave, @NonNull LinearLayout rowReddit,
+      @NonNull LinearLayout rowTelegram, @NonNull LinearLayout rowX, @NonNull TextView tvA11yStatus,
+      @NonNull TextView tvAppName, @NonNull TextView tvBestStreak, @NonNull TextView tvBraveStatus,
+      @NonNull TextView tvChangeAdminPass, @NonNull TextView tvRedditStatus,
+      @NonNull TextView tvRemoveAdmin, @NonNull TextView tvStatus, @NonNull TextView tvStreakCount,
+      @NonNull TextView tvStreakEmoji, @NonNull TextView tvStreakMotivation,
       @NonNull TextView tvSubtitle, @NonNull TextView tvTagline, @NonNull TextView tvTelegramStatus,
       @NonNull TextView tvVersion, @NonNull TextView tvVpnStatus, @NonNull TextView tvXStatus) {
     this.rootView = rootView;
     this.btnEnable = btnEnable;
     this.cardApps = cardApps;
+    this.cardStreak = cardStreak;
     this.dotBrave1 = dotBrave1;
     this.dotBrave2 = dotBrave2;
     this.dotBrave3 = dotBrave3;
@@ -155,9 +180,15 @@ public final class ActivityMainBinding implements ViewBinding {
     this.rowX = rowX;
     this.tvA11yStatus = tvA11yStatus;
     this.tvAppName = tvAppName;
+    this.tvBestStreak = tvBestStreak;
     this.tvBraveStatus = tvBraveStatus;
+    this.tvChangeAdminPass = tvChangeAdminPass;
     this.tvRedditStatus = tvRedditStatus;
+    this.tvRemoveAdmin = tvRemoveAdmin;
     this.tvStatus = tvStatus;
+    this.tvStreakCount = tvStreakCount;
+    this.tvStreakEmoji = tvStreakEmoji;
+    this.tvStreakMotivation = tvStreakMotivation;
     this.tvSubtitle = tvSubtitle;
     this.tvTagline = tvTagline;
     this.tvTelegramStatus = tvTelegramStatus;
@@ -202,6 +233,12 @@ public final class ActivityMainBinding implements ViewBinding {
       id = R.id.cardApps;
       LinearLayout cardApps = ViewBindings.findChildViewById(rootView, id);
       if (cardApps == null) {
+        break missingId;
+      }
+
+      id = R.id.cardStreak;
+      LinearLayout cardStreak = ViewBindings.findChildViewById(rootView, id);
+      if (cardStreak == null) {
         break missingId;
       }
 
@@ -331,9 +368,21 @@ public final class ActivityMainBinding implements ViewBinding {
         break missingId;
       }
 
+      id = R.id.tvBestStreak;
+      TextView tvBestStreak = ViewBindings.findChildViewById(rootView, id);
+      if (tvBestStreak == null) {
+        break missingId;
+      }
+
       id = R.id.tvBraveStatus;
       TextView tvBraveStatus = ViewBindings.findChildViewById(rootView, id);
       if (tvBraveStatus == null) {
+        break missingId;
+      }
+
+      id = R.id.tvChangeAdminPass;
+      TextView tvChangeAdminPass = ViewBindings.findChildViewById(rootView, id);
+      if (tvChangeAdminPass == null) {
         break missingId;
       }
 
@@ -343,9 +392,33 @@ public final class ActivityMainBinding implements ViewBinding {
         break missingId;
       }
 
+      id = R.id.tvRemoveAdmin;
+      TextView tvRemoveAdmin = ViewBindings.findChildViewById(rootView, id);
+      if (tvRemoveAdmin == null) {
+        break missingId;
+      }
+
       id = R.id.tvStatus;
       TextView tvStatus = ViewBindings.findChildViewById(rootView, id);
       if (tvStatus == null) {
+        break missingId;
+      }
+
+      id = R.id.tvStreakCount;
+      TextView tvStreakCount = ViewBindings.findChildViewById(rootView, id);
+      if (tvStreakCount == null) {
+        break missingId;
+      }
+
+      id = R.id.tvStreakEmoji;
+      TextView tvStreakEmoji = ViewBindings.findChildViewById(rootView, id);
+      if (tvStreakEmoji == null) {
+        break missingId;
+      }
+
+      id = R.id.tvStreakMotivation;
+      TextView tvStreakMotivation = ViewBindings.findChildViewById(rootView, id);
+      if (tvStreakMotivation == null) {
         break missingId;
       }
 
@@ -385,11 +458,13 @@ public final class ActivityMainBinding implements ViewBinding {
         break missingId;
       }
 
-      return new ActivityMainBinding((ScrollView) rootView, btnEnable, cardApps, dotBrave1,
-          dotBrave2, dotBrave3, dotReddit1, dotReddit2, dotReddit3, dotTelegram1, dotTelegram2,
-          dotTelegram3, dotX1, dotX2, dotX3, frameShield, ivShield, layoutCards, rowBrave,
-          rowReddit, rowTelegram, rowX, tvA11yStatus, tvAppName, tvBraveStatus, tvRedditStatus,
-          tvStatus, tvSubtitle, tvTagline, tvTelegramStatus, tvVersion, tvVpnStatus, tvXStatus);
+      return new ActivityMainBinding((ScrollView) rootView, btnEnable, cardApps, cardStreak,
+          dotBrave1, dotBrave2, dotBrave3, dotReddit1, dotReddit2, dotReddit3, dotTelegram1,
+          dotTelegram2, dotTelegram3, dotX1, dotX2, dotX3, frameShield, ivShield, layoutCards,
+          rowBrave, rowReddit, rowTelegram, rowX, tvA11yStatus, tvAppName, tvBestStreak,
+          tvBraveStatus, tvChangeAdminPass, tvRedditStatus, tvRemoveAdmin, tvStatus, tvStreakCount,
+          tvStreakEmoji, tvStreakMotivation, tvSubtitle, tvTagline, tvTelegramStatus, tvVersion,
+          tvVpnStatus, tvXStatus);
     }
     String missingId = rootView.getResources().getResourceName(id);
     throw new NullPointerException("Missing required view with ID: ".concat(missingId));

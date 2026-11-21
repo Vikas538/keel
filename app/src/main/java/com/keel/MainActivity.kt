@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         b.cardApps.visibility = if (allActive) View.VISIBLE else View.GONE
+        if (allActive) refreshStreak() else b.cardStreak.visibility = View.GONE
         refreshAppRows()
 
         b.btnEnable.visibility = when {
@@ -187,6 +188,33 @@ class MainActivity : AppCompatActivity() {
                 row.row.alpha = 1f
             }
         }
+    }
+
+    // ── Streak ────────────────────────────────────────────────────────────────
+
+    private fun refreshStreak() {
+        val days = LockManager.getStreakDays(this)
+        val best = LockManager.getBestStreak(this)
+
+        val (emoji, color, motivation) = when {
+            days >= 365 -> Triple("💎", R.color.streak_diamond, "A full year. You've truly changed.")
+            days >= 180 -> Triple("👑", R.color.streak_gold,    "6 months. You are unbreakable.")
+            days >= 100 -> Triple("🏆", R.color.streak_gold,    "100 days! A new you.")
+            days >= 60  -> Triple("⚡", R.color.streak_purple,  "2 months strong. Keep the fire alive.")
+            days >= 30  -> Triple("🔥", R.color.accent_blue,    "One month! Real discipline.")
+            days >= 14  -> Triple("🔥", R.color.status_active,  "Two weeks! You're forming a habit.")
+            days >= 7   -> Triple("🔥", R.color.status_active,  "One week! You're on a roll.")
+            days >= 3   -> Triple("🌿", R.color.status_active,  "Building momentum. Don't stop now.")
+            days >= 1   -> Triple("🌱", R.color.status_warning, "Day $days — every journey starts here.")
+            else        -> Triple("🌱", R.color.text_secondary,  "Day 1 starts now. You've got this.")
+        }
+
+        b.cardStreak.visibility = View.VISIBLE
+        b.tvStreakEmoji.text = emoji
+        b.tvStreakCount.text = "$days"
+        b.tvStreakCount.setTextColor(ContextCompat.getColor(this, color))
+        b.tvStreakMotivation.text = motivation
+        b.tvBestStreak.text = "Best: $best days"
     }
 
     // ── Unlock dialog ─────────────────────────────────────────────────────────

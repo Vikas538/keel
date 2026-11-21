@@ -14,4 +14,7 @@
     <color name="shield_active">#10B981</color>
     <color name="shield_inactive">#374151</color>
     <color name="white">#FFFFFF</color>
+    <color name="streak_gold">#F59E0B</color>
+    <color name="streak_purple">#8B5CF6</color>
+    <color name="streak_diamond">#67E8F9</color>
 </resources>

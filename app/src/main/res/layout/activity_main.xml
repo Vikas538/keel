@@ -180,6 +180,69 @@
 
         </LinearLayout>
 
+        <!-- Streak card -->
+        <LinearLayout
+            android:id="@+id/cardStreak"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_status_card"
+            android:padding="24dp"
+            android:gravity="center"
+            android:layout_marginTop="20dp"
+            android:visibility="gone"
+            app:layout_constraintTop_toBottomOf="@id/layoutCards"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent">
+
+            <TextView
+                android:id="@+id/tvStreakEmoji"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🌱"
+                android:textSize="40sp"/>
+
+            <TextView
+                android:id="@+id/tvStreakCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0"
+                android:textColor="@color/text_primary"
+                android:textSize="52sp"
+                android:textStyle="bold"
+                android:layout_marginTop="4dp"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="DAY STREAK"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textAllCaps="true"
+                android:letterSpacing="0.15"/>
+
+            <TextView
+                android:id="@+id/tvStreakMotivation"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Every day counts."
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="italic"
+                android:gravity="center"
+                android:layout_marginTop="12dp"/>
+
+            <TextView
+                android:id="@+id/tvBestStreak"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Best: 0 days"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:layout_marginTop="8dp"/>
+
+        </LinearLayout>
+
         <!-- Per-app status card -->
         <LinearLayout
             android:id="@+id/cardApps"
@@ -190,7 +253,7 @@
             android:padding="20dp"
             android:layout_marginTop="20dp"
             android:visibility="gone"
-            app:layout_constraintTop_toBottomOf="@id/layoutCards"
+            app:layout_constraintTop_toBottomOf="@id/cardStreak"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent">
 

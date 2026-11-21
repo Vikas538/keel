@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-65:12
-INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-65:12
-INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-65:12
-INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-65:12
+ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-78:12
+INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-78:12
+INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-78:12
+INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:2:1-78:12
 MERGED from [androidx.databinding:viewbinding:8.2.0] /Users/vicky/.gradle/caches/transforms-4/aa54c561db9552d707ead8107f79f622/transformed/viewbinding-8.2.0/AndroidManifest.xml:2:1-7:12
 MERGED from [com.google.android.material:material:1.11.0] /Users/vicky/.gradle/caches/transforms-4/a2070161ec0b7c33ada309d99a2c710d/transformed/material-1.11.0/AndroidManifest.xml:17:1-24:12
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /Users/vicky/.gradle/caches/transforms-4/d176c2a00e808c04f5d723f0d71cde44/transformed/constraintlayout-2.1.4/AndroidManifest.xml:2:1-11:12
@@ -84,8 +84,8 @@ ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:9:5-79
 	android:name
 		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:9:22-76
 application
-ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:11:5-64:19
-INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:11:5-64:19
+ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:11:5-77:19
+INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:11:5-77:19
 MERGED from [com.google.android.material:material:1.11.0] /Users/vicky/.gradle/caches/transforms-4/a2070161ec0b7c33ada309d99a2c710d/transformed/material-1.11.0/AndroidManifest.xml:22:5-20
 MERGED from [com.google.android.material:material:1.11.0] /Users/vicky/.gradle/caches/transforms-4/a2070161ec0b7c33ada309d99a2c710d/transformed/material-1.11.0/AndroidManifest.xml:22:5-20
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /Users/vicky/.gradle/caches/transforms-4/d176c2a00e808c04f5d723f0d71cde44/transformed/constraintlayout-2.1.4/AndroidManifest.xml:9:5-20
@@ -196,6 +196,26 @@ action#android.intent.action.QUICKBOOT_POWERON
 ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:60:17-82
 	android:name
 		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:60:25-79
+receiver#com.keel.receiver.AdminReceiver
+ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:65:9-75:20
+	android:exported
+		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:67:13-36
+	android:permission
+		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:68:13-70
+	android:name
+		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:66:13-51
+meta-data#android.app.device_admin
+ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:69:13-71:56
+	android:resource
+		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:71:17-53
+	android:name
+		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:70:17-56
+intent-filter#action:name:android.app.action.DEVICE_ADMIN_ENABLED
+ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:72:13-74:29
+action#android.app.action.DEVICE_ADMIN_ENABLED
+ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:73:17-82
+	android:name
+		ADDED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml:73:25-79
 uses-sdk
 INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /Users/vicky/work/Keel/app/src/main/AndroidManifest.xml

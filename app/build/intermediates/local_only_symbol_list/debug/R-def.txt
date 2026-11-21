@@ -10,6 +10,9 @@ color shield_inactive
 color status_active
 color status_inactive
 color status_warning
+color streak_diamond
+color streak_gold
+color streak_purple
 color text_hint
 color text_primary
 color text_secondary
@@ -22,6 +25,7 @@ drawable ic_launcher_foreground
 drawable ic_shield
 id btnEnable
 id cardApps
+id cardStreak
 id dotBrave1
 id dotBrave2
 id dotBrave3
@@ -43,9 +47,15 @@ id rowTelegram
 id rowX
 id tvA11yStatus
 id tvAppName
+id tvBestStreak
 id tvBraveStatus
+id tvChangeAdminPass
 id tvRedditStatus
+id tvRemoveAdmin
 id tvStatus
+id tvStreakCount
+id tvStreakEmoji
+id tvStreakMotivation
 id tvSubtitle
 id tvTagline
 id tvTelegramStatus
@@ -60,3 +70,4 @@ string accessibility_service_label
 string app_name
 style Theme.Keel
 xml accessibility_service_config
+xml device_admin

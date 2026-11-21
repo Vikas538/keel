@@ -2093,6 +2093,9 @@ color shield_inactive
 color status_active
 color status_inactive
 color status_warning
+color streak_diamond
+color streak_gold
+color streak_purple
 color switch_thumb_disabled_material_dark
 color switch_thumb_disabled_material_light
 color switch_thumb_material_dark
@@ -3198,6 +3201,7 @@ id cache_measures
 id callMeasure
 id cancel_button
 id cardApps
+id cardStreak
 id carryVelocity
 id center
 id centerCrop
@@ -3590,9 +3594,15 @@ id transition_transform
 id triangle
 id tvA11yStatus
 id tvAppName
+id tvBestStreak
 id tvBraveStatus
+id tvChangeAdminPass
 id tvRedditStatus
+id tvRemoveAdmin
 id tvStatus
+id tvStreakCount
+id tvStreakEmoji
+id tvStreakMotivation
 id tvSubtitle
 id tvTagline
 id tvTelegramStatus
@@ -5259,3 +5269,4 @@ styleable ViewStubCompat android_id android_layout android_inflatedId
 styleable ViewTransition android_id SharedValue SharedValueId clearsTag duration ifTagNotSet ifTagSet motionInterpolator motionTarget onStateTransition pathMotionArc setsTag transitionDisable upDuration viewTransitionMode
 styleable include constraintSet
 xml accessibility_service_config
+xml device_admin

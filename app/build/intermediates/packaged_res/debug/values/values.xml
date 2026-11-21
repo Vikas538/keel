@@ -10,6 +10,9 @@
     <color name="status_active">#10B981</color>
     <color name="status_inactive">#EF4444</color>
     <color name="status_warning">#F59E0B</color>
+    <color name="streak_diamond">#67E8F9</color>
+    <color name="streak_gold">#F59E0B</color>
+    <color name="streak_purple">#8B5CF6</color>
     <color name="text_hint">#374151</color>
     <color name="text_primary">#F9FAFB</color>
     <color name="text_secondary">#6B7280</color>

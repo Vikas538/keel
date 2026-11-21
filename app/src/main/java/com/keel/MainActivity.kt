@@ -2,6 +2,8 @@ package com.keel
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.net.ConnectivityManager
@@ -22,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.keel.databinding.ActivityMainBinding
 import com.keel.lock.LockManager
+import com.keel.receiver.AdminReceiver
 import com.keel.service.KeeService
 import com.keel.service.KeeVpnService
 
@@ -57,6 +60,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val adminComponent by lazy { ComponentName(this, AdminReceiver::class.java) }
+
+    private val deviceAdminLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { /* no-op: admin status checked on next resume */ }
+
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -77,6 +86,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestDeviceAdmin()
         requestBatteryExemption()
         refresh()
     }
@@ -207,6 +217,23 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    // ── Device Admin (prevents uninstall) ────────────────────────────────────
+
+    private fun requestDeviceAdmin() {
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        if (!dpm.isAdminActive(adminComponent)) {
+            deviceAdminLauncher.launch(
+                Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                    putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "Required to prevent Keel from being uninstalled."
+                    )
+                }
+            )
+        }
     }
 
     // ── Battery exemption (stops OPPO Hans from killing the service) ──────────

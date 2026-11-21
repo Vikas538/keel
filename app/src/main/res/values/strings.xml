@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Keel</string>
+    <string name="accessibility_service_label">Keel Content Filter</string>
+    <string name="accessibility_service_description">Monitors on-screen content to block NSFW material.</string>
+</resources>

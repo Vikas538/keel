@@ -1,0 +1,69 @@
+package com.keel.lock
+
+import android.content.Context
+import android.content.SharedPreferences
+
+object LockManager {
+
+    private const val PREFS = "keel_lock"
+
+    const val DUMMY_PASSWORD  = "0000"
+    const val STRIKES_TO_LOCK = 3
+
+    // 1h → 3h → 9h → 24h (cap)
+    private val DURATIONS_MS = longArrayOf(
+        3_600_000L,
+        10_800_000L,
+        32_400_000L,
+        86_400_000L,
+    )
+
+    val ALL_PKGS = listOf(
+        "com.brave.browser",
+        "com.twitter.android",
+        "com.reddit.frontpage",
+        "org.telegram.messenger",
+    )
+
+    fun addStrike(ctx: Context, pkg: String) {
+        val p = prefs(ctx)
+        if (isAppLocked(ctx, pkg)) return
+        val s = p.getInt("${pkg}_strikes", 0) + 1
+        if (s >= STRIKES_TO_LOCK) triggerLock(ctx, p, pkg)
+        else p.edit().putInt("${pkg}_strikes", s).apply()
+    }
+
+    fun isAppLocked(ctx: Context, pkg: String): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("${pkg}_until", 0L)
+
+    fun lockUntilMs(ctx: Context, pkg: String): Long =
+        prefs(ctx).getLong("${pkg}_until", 0L)
+
+    fun strikeCount(ctx: Context, pkg: String): Int =
+        prefs(ctx).getInt("${pkg}_strikes", 0)
+
+    fun lockLevel(ctx: Context, pkg: String): Int =
+        prefs(ctx).getInt("${pkg}_level", 0)
+
+    fun tryUnlock(ctx: Context, pkg: String, password: String): Boolean {
+        if (password != DUMMY_PASSWORD) return false
+        prefs(ctx).edit()
+            .putLong("${pkg}_until", 0L)
+            .putInt("${pkg}_strikes", 0)
+            .apply()
+        return true
+    }
+
+    private fun triggerLock(ctx: Context, p: SharedPreferences, pkg: String) {
+        val level    = p.getInt("${pkg}_level", 0)
+        val duration = DURATIONS_MS[minOf(level, DURATIONS_MS.size - 1)]
+        p.edit()
+            .putLong("${pkg}_until", System.currentTimeMillis() + duration)
+            .putInt("${pkg}_level", level + 1)
+            .putInt("${pkg}_strikes", 0)
+            .apply()
+    }
+
+    private fun prefs(ctx: Context): SharedPreferences =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

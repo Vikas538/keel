@@ -1,0 +1,2 @@
+-keep class com.keel.service.KeeService { *; }
+-keep class com.keel.receiver.BootReceiver { *; }

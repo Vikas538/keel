@@ -1,0 +1,190 @@
+package com.keel.service
+
+import android.content.Intent
+import android.net.VpnService
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+
+class KeeVpnService : VpnService() {
+
+    companion object {
+        private const val TAG         = "KeeVpn"
+        private const val VPN_ADDR    = "10.111.111.1"
+        private const val FAKE_DNS    = "10.111.111.2"   // our fake in-tunnel DNS IP
+        private const val DNS_PORT    = 53
+        private const val MTU         = 32767
+
+        // Cloudflare for Families — blocks porn + malware at the DNS level.
+        // No blocklist to maintain on our side.
+        private val UPSTREAM_PRIMARY  = InetAddress.getByName("1.1.1.3")
+        private val UPSTREAM_BACKUP   = InetAddress.getByName("1.0.0.3")
+
+        const val ACTION_START = "com.keel.vpn.START"
+        const val ACTION_STOP  = "com.keel.vpn.STOP"
+    }
+
+    private var vpnFd: ParcelFileDescriptor? = null
+    @Volatile private var running = false
+    private val executor = Executors.newCachedThreadPool()
+
+    // ── Lifecycle ──────────────────────────────────────────────────────────────
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) stopVpn() else startVpn()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        stopVpn()
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onRevoke() {
+        stopVpn()
+    }
+
+    // ── VPN setup ─────────────────────────────────────────────────────────────
+
+    private fun startVpn() {
+        if (vpnFd != null) return
+        vpnFd = Builder()
+            .setSession("Keel")
+            .addAddress(VPN_ADDR, 32)
+            .addDnsServer(FAKE_DNS)         // tell Android to use our fake DNS
+            .addRoute(FAKE_DNS, 32)         // only route the fake DNS IP through TUN
+            .setMtu(MTU)
+            .establish()
+            ?: run { Log.e(TAG, "establish() returned null — VPN permission missing?"); return }
+
+        running = true
+        Thread(::dnsLoop, "keel-dns").start()
+        Log.d(TAG, "VPN started → DNS via $UPSTREAM_PRIMARY (Cloudflare for Families)")
+    }
+
+    private fun stopVpn() {
+        running = false
+        try { vpnFd?.close() } catch (_: Exception) {}
+        vpnFd = null
+        stopSelf()
+    }
+
+    // ── DNS proxy loop ────────────────────────────────────────────────────────
+    //
+    // Every DNS query the phone makes arrives here as a raw IPv4/UDP packet.
+    // We forward it to Cloudflare for Families (1.1.1.3) and write the
+    // response back into the TUN. Cloudflare handles the blocklist.
+
+    private fun dnsLoop() {
+        val fd = vpnFd ?: return
+        val inp = FileInputStream(fd.fileDescriptor)
+        val out = FileOutputStream(fd.fileDescriptor)
+        val buf = ByteArray(MTU)
+
+        while (running) {
+            val n = try { inp.read(buf) } catch (_: Exception) { break }
+            if (n < 28) continue
+
+            if (!isUdpDnsPacket(buf, n)) continue
+
+            val ipHdrLen = (buf[0].toInt() and 0x0F) * 4
+            val srcPort  = u16(buf, ipHdrLen)
+            val dnsStart = ipHdrLen + 8
+            val dnsLen   = n - dnsStart
+            if (dnsLen <= 0) continue
+
+            val query = buf.copyOfRange(dnsStart, dnsStart + dnsLen)
+
+            executor.execute {
+                try {
+                    val response = forwardDns(query) ?: return@execute
+                    val packet = buildUdpPacket(
+                        srcIp  = FAKE_DNS,  dstIp  = VPN_ADDR,
+                        srcPort = DNS_PORT, dstPort = srcPort,
+                        payload = response
+                    )
+                    synchronized(out) { out.write(packet) }
+                } catch (e: Exception) {
+                    Log.w(TAG, "DNS forward failed: ${e.message}")
+                }
+            }
+        }
+        Log.d(TAG, "DNS loop exited")
+    }
+
+    private fun forwardDns(query: ByteArray): ByteArray? {
+        for (upstream in listOf(UPSTREAM_PRIMARY, UPSTREAM_BACKUP)) {
+            try {
+                val sock = DatagramSocket()
+                protect(sock)
+                sock.soTimeout = 5_000
+                sock.send(DatagramPacket(query, query.size, upstream, DNS_PORT))
+                val respBuf = ByteArray(MTU)
+                val resp    = DatagramPacket(respBuf, respBuf.size)
+                sock.receive(resp)
+                sock.close()
+                return respBuf.copyOf(resp.length)
+            } catch (_: Exception) { /* try backup */ }
+        }
+        return null
+    }
+
+    // ── Packet helpers ────────────────────────────────────────────────────────
+
+    private fun isUdpDnsPacket(buf: ByteArray, len: Int): Boolean {
+        if (len < 28) return false
+        val version = (buf[0].toInt() shr 4) and 0xF
+        val proto   = buf[9].toInt() and 0xFF
+        val ipHdrLen = (buf[0].toInt() and 0x0F) * 4
+        val dstPort = u16(buf, ipHdrLen + 2)
+        return version == 4 && proto == 17 && dstPort == DNS_PORT
+    }
+
+    private fun u16(buf: ByteArray, off: Int) =
+        ((buf[off].toInt() and 0xFF) shl 8) or (buf[off + 1].toInt() and 0xFF)
+
+    private fun buildUdpPacket(
+        srcIp: String, dstIp: String,
+        srcPort: Int, dstPort: Int,
+        payload: ByteArray
+    ): ByteArray {
+        val total = 20 + 8 + payload.size
+        val b = ByteBuffer.allocate(total)
+
+        fun writeIp(ip: String) = ip.split(".").forEach { b.put(it.toInt().toByte()) }
+
+        // IPv4 header (checksum filled in below)
+        b.put(0x45.toByte()); b.put(0)
+        b.putShort(total.toShort())
+        b.putShort(0); b.putShort(0x4000.toShort())
+        b.put(64); b.put(17); b.putShort(0)
+        writeIp(srcIp); writeIp(dstIp)
+
+        val arr = b.array()
+        b.putShort(10, ipChecksum(arr, 0, 20).toShort())
+
+        // UDP header
+        b.putShort(srcPort.toShort())
+        b.putShort(dstPort.toShort())
+        b.putShort((8 + payload.size).toShort())
+        b.putShort(0)
+
+        b.put(payload)
+        return arr
+    }
+
+    private fun ipChecksum(buf: ByteArray, off: Int, len: Int): Int {
+        var s = 0
+        for (i in off until off + len step 2)
+            s += ((buf[i].toInt() and 0xFF) shl 8) or (buf[i + 1].toInt() and 0xFF)
+        while (s shr 16 != 0) s = (s and 0xFFFF) + (s shr 16)
+        return s.inv() and 0xFFFF
+    }
+}

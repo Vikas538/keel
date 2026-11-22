@@ -45,6 +45,7 @@ object LockManager {
 
     val ALL_PKGS = listOf(
         "com.brave.browser",
+        "com.android.chrome",
         "com.twitter.android",
         "com.reddit.frontpage",
         "org.telegram.messenger",

@@ -361,6 +361,24 @@
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
 
+                <!-- Chrome row -->
+                <LinearLayout
+                    android:id="@+id/rowChrome"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Chrome" android:textColor="@color/text_primary" android:textSize="14sp"/>
+                    <TextView android:id="@+id/dotChrome1" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint"/>
+                    <TextView android:id="@+id/dotChrome2" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/dotChrome3" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/tvChromeStatus" android:layout_width="100dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace"/>
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
+
                 <!-- X row -->
                 <LinearLayout
                     android:id="@+id/rowX"

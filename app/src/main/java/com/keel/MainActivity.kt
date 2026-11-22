@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private val appRows by lazy {
         listOf(
             AppRow("com.brave.browser",      b.rowBrave,    b.dotBrave1,    b.dotBrave2,    b.dotBrave3,    b.tvBraveStatus),
+            AppRow("com.android.chrome",     b.rowChrome,   b.dotChrome1,   b.dotChrome2,   b.dotChrome3,   b.tvChromeStatus),
             AppRow("com.twitter.android",    b.rowX,        b.dotX1,        b.dotX2,        b.dotX3,        b.tvXStatus),
             AppRow("com.reddit.frontpage",   b.rowReddit,   b.dotReddit1,   b.dotReddit2,   b.dotReddit3,   b.tvRedditStatus),
             AppRow("org.telegram.messenger", b.rowTelegram, b.dotTelegram1, b.dotTelegram2, b.dotTelegram3, b.tvTelegramStatus),
@@ -203,6 +204,7 @@ class MainActivity : AppCompatActivity() {
     private fun showUnlockDialog(pkg: String) {
         val appName = when (pkg) {
             "com.brave.browser"      -> "Brave"
+            "com.android.chrome"     -> "Chrome"
             "com.twitter.android"   -> "X (Twitter)"
             "com.reddit.frontpage"  -> "Reddit"
             "org.telegram.messenger" -> "Telegram"

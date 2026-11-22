@@ -55,6 +55,7 @@ class KeeService : AccessibilityService() {
         )
 
         private const val PKG_BRAVE    = "com.brave.browser"
+        private const val PKG_CHROME   = "com.android.chrome"
         private const val PKG_TWITTER  = "com.twitter.android"
         private const val PKG_REDDIT   = "com.reddit.frontpage"
         private const val PKG_TELEGRAM = "org.telegram.messenger"
@@ -63,7 +64,7 @@ class KeeService : AccessibilityService() {
         private const val TAG = "KeeService"
 
         private val MONITORED_PKGS = setOf(
-            PKG_BRAVE, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
+            PKG_BRAVE, PKG_CHROME, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
         )
 
         private val SETTINGS_PKGS = setOf(
@@ -90,27 +91,27 @@ class KeeService : AccessibilityService() {
         }
         if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
         when (pkg) {
-            PKG_BRAVE    -> checkBrave(event)
-            PKG_TWITTER  -> checkTwitter()
-            PKG_REDDIT   -> checkReddit(event)
-            PKG_TELEGRAM -> checkTelegram()
+            PKG_BRAVE, PKG_CHROME -> checkBrave(event, pkg)
+            PKG_TWITTER           -> checkTwitter()
+            PKG_REDDIT            -> checkReddit(event)
+            PKG_TELEGRAM          -> checkTelegram()
         }
     }
 
     // ── Brave ─────────────────────────────────────────────────────────────────
 
-    private fun checkBrave(event: AccessibilityEvent) {
+    private fun checkBrave(event: AccessibilityEvent, pkg: String = PKG_BRAVE) {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (isPrivateWindow()) { block(PKG_BRAVE); return }
+            if (isPrivateWindow(pkg)) { block(pkg); return }
         }
-        checkBrowserUrl(PKG_BRAVE)
+        checkBrowserUrl(pkg)
         val evText = event.text?.joinToString("|")?.lowercase() ?: ""
         if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) {
-            block(PKG_BRAVE)
+            block(pkg)
         }
     }
 
-    private fun isPrivateWindow(): Boolean {
+    private fun isPrivateWindow(pkg: String = PKG_BRAVE): Boolean {
         windows?.forEach { win ->
             val title = win.title?.toString() ?: ""
             if (PRIVATE_TITLE_SIGNALS.any { title.lowercase().contains(it) }) return true
@@ -122,9 +123,9 @@ class KeeService : AccessibilityService() {
             if (root.findAccessibilityNodeInfosByText(signal).isNotEmpty()) return true
         }
         val badgeIds = listOf(
-            "$PKG_BRAVE:id/incognito_badge",
-            "$PKG_BRAVE:id/private_browsing_indicator",
-            "$PKG_BRAVE:id/incognito_indicator",
+            "$pkg:id/incognito_badge",
+            "$pkg:id/private_browsing_indicator",
+            "$pkg:id/incognito_indicator",
         )
         return badgeIds.any { root.findAccessibilityNodeInfosByViewId(it).isNotEmpty() }
     }
@@ -272,11 +273,6 @@ class KeeService : AccessibilityService() {
     private fun checkSettings(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
-        val className = event.className?.toString() ?: ""
-        val isProtectedScreen =
-            className.contains("Accessibility", ignoreCase = true) ||
-            className.contains("DeviceAdmin", ignoreCase = true)
-        if (!isProtectedScreen) return
         val root = rootInActiveWindow ?: return
         if (root.findAccessibilityNodeInfosByText("Keel").isNotEmpty()) {
             performGlobalAction(GLOBAL_ACTION_BACK)

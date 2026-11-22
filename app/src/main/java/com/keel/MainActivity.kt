@@ -91,6 +91,11 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         requestDeviceAdmin()
         requestBatteryExemption()
+        // Silently restart VPN if it was killed by OPPO battery manager
+        if (isAccessibilityEnabled() && !isVpnRunning()) {
+            val vpnIntent = VpnService.prepare(this)
+            if (vpnIntent == null) startVpn() // permission already granted, restart silently
+        }
         refresh()
     }
 
@@ -380,7 +385,10 @@ class MainActivity : AppCompatActivity() {
         startService(Intent(this, KeeVpnService::class.java).apply {
             action = KeeVpnService.ACTION_START
         })
-        refresh()
+        // VPN takes a moment to establish — poll until it shows up
+        handler.postDelayed({ refresh() }, 800)
+        handler.postDelayed({ refresh() }, 2000)
+        handler.postDelayed({ refresh() }, 4000)
     }
 
     // ── Status checks ─────────────────────────────────────────────────────────

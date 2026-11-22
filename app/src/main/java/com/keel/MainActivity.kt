@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         b.btnEnable.setOnClickListener { handleSetupTap() }
         b.tvChangeAdminPass.setOnClickListener { showChangeAdminPasswordDialog() }
         b.tvRemoveAdmin.setOnClickListener { showRemoveAdminDialog() }
+        b.btnPaymentMode.setOnClickListener { startPaymentMode() }
         appRows.forEach { row ->
             row.row.setOnClickListener {
                 if (LockManager.isAppLocked(this, row.pkg)) showUnlockDialog(row.pkg)
@@ -227,6 +228,24 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     Toast.makeText(this, "Wrong password.", Toast.LENGTH_SHORT).show()
                 }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ── Payment mode ──────────────────────────────────────────────────────────
+
+    private fun startPaymentMode() {
+        AlertDialog.Builder(this)
+            .setTitle("💳 Payment Mode")
+            .setMessage(
+                "1. Tap OK — accessibility settings will open\n" +
+                "2. Tap Keel → toggle it OFF\n" +
+                "3. Go back and make your payment\n" +
+                "4. Open Keel again → tap Enable to re-activate"
+            )
+            .setPositiveButton("Open Settings") { _, _ ->
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             .setNegativeButton("Cancel", null)
             .show()

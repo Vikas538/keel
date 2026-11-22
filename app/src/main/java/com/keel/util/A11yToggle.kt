@@ -6,6 +6,7 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Log
 import com.keel.ISecureWriter
 import com.keel.service.KeeService
 import rikka.shizuku.Shizuku
@@ -35,9 +36,13 @@ object A11yToggle {
     }
 
     fun enable(context: Context, onDone: (Boolean) -> Unit) {
-        if (!isGranted()) { onDone(false); return }
+        val available = isAvailable()
+        val granted   = isGranted()
+        Log.d("A11yToggle", "enable() available=$available granted=$granted")
+        if (!granted) { onDone(false); return }
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_SAVED, null) ?: serviceId(context)
+        Log.d("A11yToggle", "enable() restoring services: $saved")
 
         val args = UserServiceArgs(
             ComponentName(context, SecureWriterService::class.java)
@@ -45,20 +50,25 @@ object A11yToggle {
 
         Shizuku.bindUserService(args, object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                Log.d("A11yToggle", "SecureWriter connected, writing settings")
                 try {
                     val writer = ISecureWriter.Stub.asInterface(binder)
                     writer.writeSecureSetting(
                         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, saved
                     )
                     writer.writeSecureSetting("accessibility_enabled", "1")
+                    Log.d("A11yToggle", "Settings written successfully")
                     onDone(true)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.e("A11yToggle", "Failed to write settings: $e")
                     onDone(false)
                 } finally {
                     try { Shizuku.unbindUserService(args, this, true) } catch (_: Exception) {}
                 }
             }
-            override fun onServiceDisconnected(name: ComponentName) {}
+            override fun onServiceDisconnected(name: ComponentName) {
+                Log.w("A11yToggle", "SecureWriter disconnected unexpectedly")
+            }
         })
     }
 

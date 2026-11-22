@@ -1,7 +1,11 @@
 package com.keel.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -62,6 +66,7 @@ class KeeService : AccessibilityService() {
 
         private const val COOLDOWN_MS = 2_000L
         private const val TAG = "KeeService"
+        private const val FLAG_SCREEN_CAPTURE = 0x1000  // AccessibilityServiceInfo.FLAG_REQUEST_SCREEN_CAPTURE (API 31)
 
         private val MONITORED_PKGS = setOf(
             PKG_BRAVE, PKG_CHROME, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
@@ -79,10 +84,14 @@ class KeeService : AccessibilityService() {
     private var lastBlockMs = 0L
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
+    private var lastVpnCheckMs = 0L
+    var paymentModeActive = false
+        private set
 
     override fun onServiceConnected() {
         instance = this
         NsfwClassifier.init(this)
+        ensureVpnRunning()
     }
 
     override fun onDestroy() {
@@ -90,12 +99,36 @@ class KeeService : AccessibilityService() {
         instance = null
     }
 
+    fun enablePaymentMode() {
+        paymentModeActive = true
+        val info = serviceInfo ?: return
+        info.flags = info.flags and FLAG_SCREEN_CAPTURE.inv()
+        setServiceInfo(info)
+    }
+
+    fun disablePaymentMode() {
+        paymentModeActive = false
+        val info = serviceInfo ?: return
+        info.flags = info.flags or FLAG_SCREEN_CAPTURE
+        setServiceInfo(info)
+    }
+
     override fun onInterrupt() {}
 
     // ── Event dispatch ────────────────────────────────────────────────────────
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val now = System.currentTimeMillis()
+        if (now - lastVpnCheckMs > 30_000L) {
+            lastVpnCheckMs = now
+            ensureVpnRunning()
+        }
         val pkg = event.packageName?.toString() ?: return
+        // Payment mode: block all monitored apps until tile is tapped again
+        if (paymentModeActive && pkg in MONITORED_PKGS) {
+            performBlock()
+            return
+        }
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
             performBlock()
             return
@@ -182,6 +215,7 @@ class KeeService : AccessibilityService() {
 
     private fun checkTwitter() {
         rootInActiveWindow ?: return
+        if (paymentModeActive) return
         val now = System.currentTimeMillis()
         if (now - lastTwitterScanMs < 800L) return
         lastTwitterScanMs = now
@@ -221,6 +255,7 @@ class KeeService : AccessibilityService() {
         }
         if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) { block(PKG_REDDIT); return }
 
+        if (paymentModeActive) return
         val now = System.currentTimeMillis()
         if (now - lastRedditScanMs < 800L) return
         lastRedditScanMs = now
@@ -277,6 +312,20 @@ class KeeService : AccessibilityService() {
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
             }
         )
+    }
+
+    // ── VPN watchdog ─────────────────────────────────────────────────────────
+
+    private fun ensureVpnRunning() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val running = cm.activeNetwork?.let {
+            cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        } == true
+        if (!running) {
+            startService(Intent(this, KeeVpnService::class.java).apply {
+                action = KeeVpnService.ACTION_START
+            })
+        }
     }
 
     // ── Self-protection ───────────────────────────────────────────────────────

@@ -28,6 +28,13 @@ class KeeVpnService : VpnService() {
 
         const val ACTION_START = "com.keel.vpn.START"
         const val ACTION_STOP  = "com.keel.vpn.STOP"
+
+        // Blocked when Keel accessibility is OFF — forces user to re-enable before using these apps
+        val BLOCKED_WHEN_DISABLED = setOf(
+            "twitter.com", "x.com", "t.co", "twimg.com", "abs.twimg.com",
+            "reddit.com", "redd.it", "redditmedia.com", "redditstatic.com", "reddit.map.fastly.net",
+            "telegram.org", "t.me", "telegram.me", "telegra.ph",
+        )
     }
 
     private var vpnFd: ParcelFileDescriptor? = null
@@ -120,6 +127,14 @@ class KeeVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {
+        // When Keel accessibility service is off, block social-media apps so the
+        // user is forced to re-enable Keel before using them.
+        if (!isKeeEnabled()) {
+            val host = extractHostname(query)
+            if (host != null && BLOCKED_WHEN_DISABLED.any { host == it || host.endsWith(".$it") }) {
+                return buildNxDomain(query)
+            }
+        }
         for (upstream in listOf(UPSTREAM_PRIMARY, UPSTREAM_BACKUP)) {
             try {
                 val sock = DatagramSocket()
@@ -134,6 +149,40 @@ class KeeVpnService : VpnService() {
             } catch (_: Exception) { /* try backup */ }
         }
         return null
+    }
+
+    private fun isKeeEnabled(): Boolean {
+        val services = android.provider.Settings.Secure.getString(
+            contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return services.contains(packageName, ignoreCase = true)
+    }
+
+    private fun extractHostname(query: ByteArray): String? {
+        if (query.size < 13) return null
+        val sb = StringBuilder()
+        var pos = 12
+        while (pos < query.size) {
+            val len = query[pos++].toInt() and 0xFF
+            if (len == 0) break
+            if (pos + len > query.size) return null
+            if (sb.isNotEmpty()) sb.append('.')
+            sb.append(String(query, pos, len, Charsets.US_ASCII))
+            pos += len
+        }
+        return sb.toString().lowercase()
+    }
+
+    private fun buildNxDomain(query: ByteArray): ByteArray {
+        val resp = ByteArray(minOf(query.size, 512))
+        query.copyInto(resp, 0, 0, minOf(query.size, 512))
+        resp[2] = (0x81).toByte()  // QR=1, RD=1
+        resp[3] = (0x83).toByte()  // RA=1, RCODE=3 (NXDOMAIN)
+        // zero out answer/authority/additional counts
+        resp[6] = 0; resp[7] = 0
+        resp[8] = 0; resp[9] = 0
+        resp[10] = 0; resp[11] = 0
+        return resp
     }
 
     // ── Packet helpers ────────────────────────────────────────────────────────

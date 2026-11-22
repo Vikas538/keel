@@ -245,6 +245,7 @@ class MainActivity : AppCompatActivity() {
                 "4. Open Keel again → tap Enable to re-activate"
             )
             .setPositiveButton("Open Settings") { _, _ ->
+                LockManager.setSettingsBypass(this)
                 startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             .setNegativeButton("Cancel", null)

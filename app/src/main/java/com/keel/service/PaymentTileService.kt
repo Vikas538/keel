@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.keel.lock.LockManager
 
 class PaymentTileService : TileService() {
 
@@ -18,6 +19,7 @@ class PaymentTileService : TileService() {
     }
 
     override fun onClick() {
+        LockManager.setSettingsBypass(this)
         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }

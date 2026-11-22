@@ -273,6 +273,7 @@ class KeeService : AccessibilityService() {
     private fun checkSettings(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        if (LockManager.isSettingsBypassActive(this)) return
         val root = rootInActiveWindow ?: return
         if (root.findAccessibilityNodeInfosByText("Keel").isNotEmpty()) {
             performGlobalAction(GLOBAL_ACTION_BACK)

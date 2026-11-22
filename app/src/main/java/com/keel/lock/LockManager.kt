@@ -10,6 +10,12 @@ object LockManager {
     const val DUMMY_PASSWORD  = "0000"
     const val STRIKES_TO_LOCK = 3
 
+    fun setSettingsBypass(ctx: Context) =
+        prefs(ctx).edit().putLong("settings_bypass_until", System.currentTimeMillis() + 120_000L).apply()
+
+    fun isSettingsBypassActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("settings_bypass_until", 0L)
+
     fun getAdminPassword(ctx: Context): String =
         prefs(ctx).getString("admin_password", DUMMY_PASSWORD) ?: DUMMY_PASSWORD
 

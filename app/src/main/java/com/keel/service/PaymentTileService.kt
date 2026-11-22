@@ -14,23 +14,34 @@ class PaymentTileService : TileService() {
         val tile = qsTile ?: return
         val active = isA11yEnabled()
         tile.state    = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = if (active) "Protected" else "Paused – tap to re-enable"
+        tile.subtitle = if (active) "On – tap to pause" else "Paused – tap to re-enable"
         tile.updateTile()
     }
 
     override fun onClick() {
-        LockManager.setSettingsBypass(this)
-        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startActivityAndCollapse(
-                PendingIntent.getActivity(this, 0, intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            )
+        if (isA11yEnabled()) {
+            // Disable instantly — no settings needed
+            KeeService.instance?.disableSelf()
+            qsTile?.let {
+                it.state    = Tile.STATE_INACTIVE
+                it.subtitle = "Paused – tap to re-enable"
+                it.updateTile()
+            }
         } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+            // Need user to toggle back on manually — open settings with bypass
+            LockManager.setSettingsBypass(this)
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startActivityAndCollapse(
+                    PendingIntent.getActivity(this, 0, intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                startActivityAndCollapse(intent)
+            }
         }
     }
 

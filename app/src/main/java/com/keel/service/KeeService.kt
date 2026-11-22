@@ -72,13 +72,24 @@ class KeeService : AccessibilityService() {
             "com.coloros.settings",
             "com.oppo.settings",
         )
+
+        var instance: KeeService? = null
     }
 
     private var lastBlockMs = 0L
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
 
-    override fun onServiceConnected() { NsfwClassifier.init(this) }
+    override fun onServiceConnected() {
+        instance = this
+        NsfwClassifier.init(this)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        instance = null
+    }
+
     override fun onInterrupt() {}
 
     // ── Event dispatch ────────────────────────────────────────────────────────

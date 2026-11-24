@@ -1,14 +1,16 @@
 package com.keel.service
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import com.keel.classifier.NsfwClassifier
 import com.keel.lock.LockManager
 
@@ -64,10 +66,9 @@ class KeeService : AccessibilityService() {
         private const val PKG_REDDIT   = "com.reddit.frontpage"
         private const val PKG_TELEGRAM = "org.telegram.messenger"
 
-        private const val COOLDOWN_MS = 2_000L
+        private const val COOLDOWN_MS  = 2_000L
+        private const val WARN_GRACE_MS = 60_000L
         private const val TAG = "KeeService"
-        private const val FLAG_SCREEN_CAPTURE    = 0x1000  // AccessibilityServiceInfo.FLAG_REQUEST_SCREEN_CAPTURE (API 31)
-        private const val CAP_SCREEN_CAPTURE     = 0x0080  // AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT
 
         private val MONITORED_PKGS = setOf(
             PKG_BRAVE, PKG_CHROME, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
@@ -86,8 +87,9 @@ class KeeService : AccessibilityService() {
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
     private var lastVpnCheckMs = 0L
-    var paymentModeActive = false
-        private set
+    private var lastFgPkg = ""
+    private val warnHandler = Handler(Looper.getMainLooper())
+    private val pendingWarns = mutableMapOf<String, Runnable>()
 
     override fun onServiceConnected() {
         instance = this
@@ -96,37 +98,9 @@ class KeeService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        warnHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
         instance = null
-    }
-
-    fun enablePaymentMode() {
-        paymentModeActive = true
-        val info = serviceInfo ?: return
-        // Clear FLAG_REQUEST_SCREEN_CAPTURE so system recomputes capabilities without
-        // CAPABILITY_CAN_TAKE_SCREENSHOT — Paytm checks canTakeScreenshot() which reads capabilities.
-        info.flags = info.flags and FLAG_SCREEN_CAPTURE.inv()
-        setServiceInfo(info)
-        // Also try reflection to clear the capabilities field directly
-        try {
-            val f = info.javaClass.getDeclaredField("mCapabilities")
-            f.isAccessible = true
-            f.setInt(info, f.getInt(info) and CAP_SCREEN_CAPTURE.inv())
-            setServiceInfo(info)
-        } catch (_: Exception) {}
-    }
-
-    fun disablePaymentMode() {
-        paymentModeActive = false
-        val info = serviceInfo ?: return
-        info.flags = info.flags or FLAG_SCREEN_CAPTURE
-        setServiceInfo(info)
-        try {
-            val f = info.javaClass.getDeclaredField("mCapabilities")
-            f.isAccessible = true
-            f.setInt(info, f.getInt(info) or CAP_SCREEN_CAPTURE)
-            setServiceInfo(info)
-        } catch (_: Exception) {}
     }
 
     override fun onInterrupt() {}
@@ -140,14 +114,17 @@ class KeeService : AccessibilityService() {
             ensureVpnRunning()
         }
         val pkg = event.packageName?.toString() ?: return
-        // Payment mode: block all monitored apps until tile is tapped again
-        if (paymentModeActive && pkg in MONITORED_PKGS) {
-            performBlock()
-            return
+
+        // Track foreground app — when the user leaves a warned app, cancel the pending block
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != lastFgPkg) {
+            if (lastFgPkg in pendingWarns) {
+                pendingWarns.remove(lastFgPkg)?.let { warnHandler.removeCallbacks(it) }
+            }
+            lastFgPkg = pkg
         }
+
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
-            performBlock()
-            return
+            performBlock(); return
         }
         if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
         when (pkg) {
@@ -162,12 +139,12 @@ class KeeService : AccessibilityService() {
 
     private fun checkBrave(event: AccessibilityEvent, pkg: String = PKG_BRAVE) {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (isPrivateWindow(pkg)) { block(pkg); return }
+            if (isPrivateWindow(pkg)) { warnOrBlock(pkg); return }
         }
         checkBrowserUrl(pkg)
         val evText = event.text?.joinToString("|")?.lowercase() ?: ""
         if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) {
-            block(pkg)
+            warnOrBlock(pkg)
         }
     }
 
@@ -194,7 +171,7 @@ class KeeService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val urlNode = root.findAccessibilityNodeInfosByViewId("$pkg:id/url_bar").firstOrNull() ?: return
         val url = urlNode.text?.toString()?.lowercase()?.trim() ?: ""
-        if (isBlockedUrl(url)) block(pkg)
+        if (isBlockedUrl(url)) warnOrBlock(pkg)
     }
 
     private fun isBlockedUrl(url: String): Boolean {
@@ -231,7 +208,6 @@ class KeeService : AccessibilityService() {
 
     private fun checkTwitter() {
         rootInActiveWindow ?: return
-        if (paymentModeActive) return
         val now = System.currentTimeMillis()
         if (now - lastTwitterScanMs < 800L) return
         lastTwitterScanMs = now
@@ -240,7 +216,7 @@ class KeeService : AccessibilityService() {
                 val bmp = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, null)
                     ?.copy(Bitmap.Config.ARGB_8888, false)
                 result.hardwareBuffer.close()
-                if (bmp != null && NsfwClassifier.isNsfw(bmp)) block(PKG_TWITTER)
+                if (bmp != null && NsfwClassifier.isNsfw(bmp)) warnOrBlock(PKG_TWITTER)
             }
             override fun onFailure(errorCode: Int) {}
         })
@@ -260,18 +236,17 @@ class KeeService : AccessibilityService() {
         val evText = event.text?.joinToString("|")?.lowercase() ?: ""
         val evDesc = event.contentDescription?.toString()?.lowercase() ?: ""
 
-        if (evDesc.equals("nsfw", ignoreCase = true)) { block(PKG_REDDIT); return }
+        if (evDesc.equals("nsfw", ignoreCase = true)) { warnOrBlock(PKG_REDDIT); return }
         if (evDesc.startsWith("r slash ")) {
             val sub = evDesc.removePrefix("r slash ").trim()
-            if (BLOCKED_REDDIT_COMMUNITIES.any { sub.contains(it) }) { block(PKG_REDDIT); return }
+            if (BLOCKED_REDDIT_COMMUNITIES.any { sub.contains(it) }) { warnOrBlock(PKG_REDDIT); return }
         }
         if (evDesc.startsWith("post title,")) {
             val title = evDesc.substringAfter(",")
-            if (NSFW_DEFINITE_KEYWORDS.any { title.contains(it) }) { block(PKG_REDDIT); return }
+            if (NSFW_DEFINITE_KEYWORDS.any { title.contains(it) }) { warnOrBlock(PKG_REDDIT); return }
         }
-        if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) { block(PKG_REDDIT); return }
+        if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) { warnOrBlock(PKG_REDDIT); return }
 
-        if (paymentModeActive) return
         val now = System.currentTimeMillis()
         if (now - lastRedditScanMs < 800L) return
         lastRedditScanMs = now
@@ -280,7 +255,7 @@ class KeeService : AccessibilityService() {
                 val bmp = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, null)
                     ?.copy(Bitmap.Config.ARGB_8888, false)
                 result.hardwareBuffer.close()
-                if (bmp != null && NsfwClassifier.isNsfw(bmp)) block(PKG_REDDIT)
+                if (bmp != null && NsfwClassifier.isNsfw(bmp)) warnOrBlock(PKG_REDDIT)
             }
             override fun onFailure(errorCode: Int) {}
         })
@@ -305,8 +280,21 @@ class KeeService : AccessibilityService() {
         for (id in TELEGRAM_TITLE_VIEW_IDS) {
             val node = root.findAccessibilityNodeInfosByViewId(id).firstOrNull() ?: continue
             val name = node.text?.toString()?.lowercase() ?: ""
-            if (TELEGRAM_NSFW_KEYWORDS.any { name.contains(it) }) { block(PKG_TELEGRAM); return }
+            if (TELEGRAM_NSFW_KEYWORDS.any { name.contains(it) }) { warnOrBlock(PKG_TELEGRAM); return }
         }
+    }
+
+    // ── Warn then block ───────────────────────────────────────────────────────
+
+    private fun warnOrBlock(pkg: String) {
+        if (pkg in pendingWarns) return
+        Toast.makeText(this, "Keel: NSFW detected — close it within 60 s or you'll be kicked out", Toast.LENGTH_LONG).show()
+        val action = Runnable {
+            pendingWarns.remove(pkg)
+            block(pkg)
+        }
+        pendingWarns[pkg] = action
+        warnHandler.postDelayed(action, WARN_GRACE_MS)
     }
 
     // ── Block ─────────────────────────────────────────────────────────────────

@@ -66,7 +66,8 @@ class KeeService : AccessibilityService() {
 
         private const val COOLDOWN_MS = 2_000L
         private const val TAG = "KeeService"
-        private const val FLAG_SCREEN_CAPTURE = 0x1000  // AccessibilityServiceInfo.FLAG_REQUEST_SCREEN_CAPTURE (API 31)
+        private const val FLAG_SCREEN_CAPTURE    = 0x1000  // AccessibilityServiceInfo.FLAG_REQUEST_SCREEN_CAPTURE (API 31)
+        private const val CAP_SCREEN_CAPTURE     = 0x0080  // AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT
 
         private val MONITORED_PKGS = setOf(
             PKG_BRAVE, PKG_CHROME, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
@@ -102,8 +103,17 @@ class KeeService : AccessibilityService() {
     fun enablePaymentMode() {
         paymentModeActive = true
         val info = serviceInfo ?: return
+        // Clear FLAG_REQUEST_SCREEN_CAPTURE so system recomputes capabilities without
+        // CAPABILITY_CAN_TAKE_SCREENSHOT — Paytm checks canTakeScreenshot() which reads capabilities.
         info.flags = info.flags and FLAG_SCREEN_CAPTURE.inv()
         setServiceInfo(info)
+        // Also try reflection to clear the capabilities field directly
+        try {
+            val f = info.javaClass.getDeclaredField("mCapabilities")
+            f.isAccessible = true
+            f.setInt(info, f.getInt(info) and CAP_SCREEN_CAPTURE.inv())
+            setServiceInfo(info)
+        } catch (_: Exception) {}
     }
 
     fun disablePaymentMode() {
@@ -111,6 +121,12 @@ class KeeService : AccessibilityService() {
         val info = serviceInfo ?: return
         info.flags = info.flags or FLAG_SCREEN_CAPTURE
         setServiceInfo(info)
+        try {
+            val f = info.javaClass.getDeclaredField("mCapabilities")
+            f.isAccessible = true
+            f.setInt(info, f.getInt(info) or CAP_SCREEN_CAPTURE)
+            setServiceInfo(info)
+        } catch (_: Exception) {}
     }
 
     override fun onInterrupt() {}

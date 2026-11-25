@@ -94,7 +94,10 @@ class KeeService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         NsfwClassifier.init(this)
-        ensureVpnRunning()
+        // Remove payment-mode IP blocking routes now that monitoring is active again
+        startService(Intent(this, KeeVpnService::class.java).apply {
+            action = KeeVpnService.ACTION_NORMAL_MODE
+        })
     }
 
     override fun onDestroy() {

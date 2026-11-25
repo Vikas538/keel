@@ -19,40 +19,60 @@ class KeeVpnService : VpnService() {
     companion object {
         private const val TAG         = "KeeVpn"
         private const val VPN_ADDR    = "10.111.111.1"
-        private const val FAKE_DNS    = "10.111.111.2"   // our fake in-tunnel DNS IP
+        private const val FAKE_DNS    = "10.111.111.2"
         private const val DNS_PORT    = 53
         private const val MTU         = 32767
 
-        // Cloudflare for Families — blocks porn + malware at the DNS level.
-        // No blocklist to maintain on our side.
         private val UPSTREAM_PRIMARY  = InetAddress.getByName("1.1.1.3")
         private val UPSTREAM_BACKUP   = InetAddress.getByName("1.0.0.3")
 
-        const val ACTION_START    = "com.keel.vpn.START"
-        const val ACTION_STOP     = "com.keel.vpn.STOP"
+        const val ACTION_START        = "com.keel.vpn.START"
+        const val ACTION_STOP         = "com.keel.vpn.STOP"
+        const val ACTION_PAYMENT_MODE = "com.keel.vpn.PAYMENT_MODE"
+        const val ACTION_NORMAL_MODE  = "com.keel.vpn.NORMAL_MODE"
         private const val WATCHDOG_INTERVAL_MS = 45_000L
 
-        // Blocked when Keel accessibility is OFF — forces user to re-enable before using these apps
+        // DNS-level block when Keel is off
         val BLOCKED_WHEN_DISABLED = setOf(
             "twitter.com", "x.com", "t.co", "twimg.com", "abs.twimg.com",
             "reddit.com", "redd.it", "redditmedia.com", "redditstatic.com", "reddit.map.fastly.net",
             "telegram.org", "t.me", "telegram.me", "telegra.ph",
         )
+
+        // IP-level block in payment mode — routed through TUN so cached-DNS
+        // connections are also intercepted and dropped.
+        // Twitter ASN 13414 + Telegram IP ranges.
+        private val PAYMENT_MODE_IP_BLOCKS = listOf(
+            "104.244.42.0" to 22,
+            "104.244.46.0" to 22,
+            "192.133.76.0" to 22,
+            "199.59.148.0" to 22,
+            "199.59.149.0" to 22,
+            "199.59.150.0" to 22,
+            "199.59.151.0" to 22,
+            "91.108.4.0"   to 22,
+            "91.108.8.0"   to 22,
+            "91.108.12.0"  to 22,
+            "91.108.56.0"  to 22,
+            "149.154.160.0" to 20,
+        )
     }
 
     private var vpnFd: ParcelFileDescriptor? = null
-    @Volatile private var running = false
+    @Volatile private var running     = false
+    @Volatile private var paymentMode = false
     private val executor = Executors.newCachedThreadPool()
 
     // ── Lifecycle ──────────────────────────────────────────────────────────────
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopVpn()
-        } else {
-            startVpn()
-            scheduleWatchdog()   // reschedule on every start, including alarm-triggered restarts
+        when (intent?.action) {
+            ACTION_STOP -> { stopVpn(); return START_NOT_STICKY }
+            ACTION_PAYMENT_MODE -> executor.execute { paymentMode = true;  switchVpnMode() }
+            ACTION_NORMAL_MODE  -> executor.execute { paymentMode = false; switchVpnMode() }
+            else                -> startVpn()   // watchdog restart — respects current paymentMode
         }
+        scheduleWatchdog()
         return START_STICKY
     }
 
@@ -66,9 +86,17 @@ class KeeVpnService : VpnService() {
         stopVpn()
     }
 
+    // ── Mode switch ────────────────────────────────────────────────────────────
+
+    private fun switchVpnMode() {
+        running = false
+        try { vpnFd?.close() } catch (_: Exception) {}
+        vpnFd = null
+        Thread.sleep(80L)   // let dnsLoop's blocked read() unblock via IOException
+        startVpn()
+    }
+
     // ── Self-watchdog ──────────────────────────────────────────────────────────
-    // Schedules an alarm to restart this service every 45 s, independent of
-    // KeeService. Survives OPPO Hans killing the VPN after KeeService is off.
 
     private fun scheduleWatchdog() {
         getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
@@ -92,18 +120,27 @@ class KeeVpnService : VpnService() {
 
     private fun startVpn() {
         if (vpnFd != null) return
-        vpnFd = Builder()
+        val builder = Builder()
             .setSession("Keel")
             .addAddress(VPN_ADDR, 32)
-            .addDnsServer(FAKE_DNS)         // tell Android to use our fake DNS
-            .addRoute(FAKE_DNS, 32)         // only route the fake DNS IP through TUN
+            .addDnsServer(FAKE_DNS)
+            .addRoute(FAKE_DNS, 32)
             .setMtu(MTU)
-            .establish()
-            ?: run { Log.e(TAG, "establish() returned null — VPN permission missing?"); return }
+
+        if (paymentMode) {
+            for ((ip, prefix) in PAYMENT_MODE_IP_BLOCKS) {
+                try { builder.addRoute(ip, prefix) }
+                catch (e: Exception) { Log.w(TAG, "addRoute $ip/$prefix: $e") }
+            }
+            Log.d(TAG, "VPN payment mode: IP blocking active")
+        }
+
+        vpnFd = builder.establish()
+            ?: run { Log.e(TAG, "establish() returned null"); return }
 
         running = true
         Thread(::dnsLoop, "keel-dns").start()
-        Log.d(TAG, "VPN started → DNS via $UPSTREAM_PRIMARY (Cloudflare for Families)")
+        Log.d(TAG, "VPN started paymentMode=$paymentMode")
     }
 
     private fun stopVpn() {
@@ -116,9 +153,9 @@ class KeeVpnService : VpnService() {
 
     // ── DNS proxy loop ────────────────────────────────────────────────────────
     //
-    // Every DNS query the phone makes arrives here as a raw IPv4/UDP packet.
-    // We forward it to Cloudflare for Families (1.1.1.3) and write the
-    // response back into the TUN. Cloudflare handles the blocklist.
+    // Every DNS query arrives as a raw IPv4/UDP packet. We proxy it to
+    // Cloudflare for Families. Non-DNS packets (Twitter/Telegram TCP in payment
+    // mode) land here via the extra IP routes and are simply dropped.
 
     private fun dnsLoop() {
         val fd = vpnFd ?: return
@@ -130,7 +167,7 @@ class KeeVpnService : VpnService() {
             val n = try { inp.read(buf) } catch (_: Exception) { break }
             if (n < 28) continue
 
-            if (!isUdpDnsPacket(buf, n)) continue
+            if (!isUdpDnsPacket(buf, n)) continue   // drop — includes Twitter/Telegram TCP in payment mode
 
             val ipHdrLen = (buf[0].toInt() and 0x0F) * 4
             val srcPort  = u16(buf, ipHdrLen)
@@ -144,7 +181,7 @@ class KeeVpnService : VpnService() {
                 try {
                     val response = forwardDns(query) ?: return@execute
                     val packet = buildUdpPacket(
-                        srcIp  = FAKE_DNS,  dstIp  = VPN_ADDR,
+                        srcIp   = FAKE_DNS, dstIp   = VPN_ADDR,
                         srcPort = DNS_PORT, dstPort = srcPort,
                         payload = response
                     )
@@ -158,8 +195,6 @@ class KeeVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {
-        // When Keel accessibility service is off, block social-media apps so the
-        // user is forced to re-enable Keel before using them.
         if (!isKeeEnabled()) {
             val host = extractHostname(query)
             if (host != null && BLOCKED_WHEN_DISABLED.any { host == it || host.endsWith(".$it") }) {
@@ -207,9 +242,8 @@ class KeeVpnService : VpnService() {
     private fun buildNxDomain(query: ByteArray): ByteArray {
         val resp = ByteArray(minOf(query.size, 512))
         query.copyInto(resp, 0, 0, minOf(query.size, 512))
-        resp[2] = (0x81).toByte()  // QR=1, RD=1
-        resp[3] = (0x83).toByte()  // RA=1, RCODE=3 (NXDOMAIN)
-        // zero out answer/authority/additional counts
+        resp[2] = (0x81).toByte()
+        resp[3] = (0x83).toByte()
         resp[6] = 0; resp[7] = 0
         resp[8] = 0; resp[9] = 0
         resp[10] = 0; resp[11] = 0
@@ -220,10 +254,10 @@ class KeeVpnService : VpnService() {
 
     private fun isUdpDnsPacket(buf: ByteArray, len: Int): Boolean {
         if (len < 28) return false
-        val version = (buf[0].toInt() shr 4) and 0xF
-        val proto   = buf[9].toInt() and 0xFF
+        val version  = (buf[0].toInt() shr 4) and 0xF
+        val proto    = buf[9].toInt() and 0xFF
         val ipHdrLen = (buf[0].toInt() and 0x0F) * 4
-        val dstPort = u16(buf, ipHdrLen + 2)
+        val dstPort  = u16(buf, ipHdrLen + 2)
         return version == 4 && proto == 17 && dstPort == DNS_PORT
     }
 
@@ -237,10 +271,8 @@ class KeeVpnService : VpnService() {
     ): ByteArray {
         val total = 20 + 8 + payload.size
         val b = ByteBuffer.allocate(total)
-
         fun writeIp(ip: String) = ip.split(".").forEach { b.put(it.toInt().toByte()) }
 
-        // IPv4 header (checksum filled in below)
         b.put(0x45.toByte()); b.put(0)
         b.putShort(total.toShort())
         b.putShort(0); b.putShort(0x4000.toShort())
@@ -250,7 +282,6 @@ class KeeVpnService : VpnService() {
         val arr = b.array()
         b.putShort(10, ipChecksum(arr, 0, 20).toShort())
 
-        // UDP header
         b.putShort(srcPort.toShort())
         b.putShort(dstPort.toShort())
         b.putShort((8 + payload.size).toShort())

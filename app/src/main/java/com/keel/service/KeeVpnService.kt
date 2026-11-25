@@ -39,22 +39,15 @@ class KeeVpnService : VpnService() {
             "telegram.org", "t.me", "telegram.me", "telegra.ph",
         )
 
-        // IP-level block in payment mode — routed through TUN so cached-DNS
-        // connections are also intercepted and dropped.
-        // Twitter ASN 13414 + Telegram IP ranges.
-        private val PAYMENT_MODE_IP_BLOCKS = listOf(
-            "104.244.42.0" to 22,
-            "104.244.46.0" to 22,
-            "192.133.76.0" to 22,
-            "199.59.148.0" to 22,
-            "199.59.149.0" to 22,
-            "199.59.150.0" to 22,
-            "199.59.151.0" to 22,
-            "91.108.4.0"   to 22,
-            "91.108.8.0"   to 22,
-            "91.108.12.0"  to 22,
-            "91.108.56.0"  to 22,
-            "149.154.160.0" to 20,
+        // Payment apps excluded from VPN in payment mode — they bypass the
+        // TUN and use the real network so payments still work while everything
+        // else is blocked.
+        private val PAYMENT_APP_PACKAGES = setOf(
+            "net.one97.paytm",
+            "com.phonepe.app",
+            "in.org.npci.upiapp",
+            "com.google.android.apps.nbu.paisa.user",
+            "com.dreamplug.androidapp",
         )
     }
 
@@ -77,7 +70,6 @@ class KeeVpnService : VpnService() {
                 executor.execute { paymentMode = false; switchVpnMode() }
             }
             else -> {
-                // Watchdog restart after process kill — restore persisted mode
                 paymentMode = loadPaymentMode()
                 startVpn()
             }
@@ -108,7 +100,7 @@ class KeeVpnService : VpnService() {
         running = false
         try { vpnFd?.close() } catch (_: Exception) {}
         vpnFd = null
-        Thread.sleep(80L)   // let dnsLoop's blocked read() unblock via IOException
+        Thread.sleep(80L)
         startVpn()
     }
 
@@ -140,15 +132,21 @@ class KeeVpnService : VpnService() {
             .setSession("Keel")
             .addAddress(VPN_ADDR, 32)
             .addDnsServer(FAKE_DNS)
-            .addRoute(FAKE_DNS, 32)
             .setMtu(MTU)
 
         if (paymentMode) {
-            for ((ip, prefix) in PAYMENT_MODE_IP_BLOCKS) {
-                try { builder.addRoute(ip, prefix) }
-                catch (e: Exception) { Log.w(TAG, "addRoute $ip/$prefix: $e") }
+            // Route ALL traffic through TUN. Non-DNS packets are dropped in
+            // dnsLoop, blocking Reddit/X/Telegram even with cached DNS.
+            // Payment apps are excluded so they bypass the VPN and still work.
+            builder.addRoute("0.0.0.0", 0)
+            try { builder.addRoute("::", 0) } catch (_: Exception) {}
+            for (pkg in PAYMENT_APP_PACKAGES) {
+                try { builder.addDisallowedApplication(pkg) }
+                catch (e: Exception) { Log.w(TAG, "disallow $pkg: $e") }
             }
-            Log.d(TAG, "VPN payment mode: IP blocking active")
+            Log.i(TAG, "VPN payment mode: all traffic blocked except payment apps")
+        } else {
+            builder.addRoute(FAKE_DNS, 32)
         }
 
         vpnFd = builder.establish()
@@ -156,7 +154,7 @@ class KeeVpnService : VpnService() {
 
         running = true
         Thread(::dnsLoop, "keel-dns").start()
-        Log.d(TAG, "VPN started paymentMode=$paymentMode")
+        Log.i(TAG, "VPN started paymentMode=$paymentMode")
     }
 
     private fun stopVpn() {
@@ -169,9 +167,9 @@ class KeeVpnService : VpnService() {
 
     // ── DNS proxy loop ────────────────────────────────────────────────────────
     //
-    // Every DNS query arrives as a raw IPv4/UDP packet. We proxy it to
-    // Cloudflare for Families. Non-DNS packets (Twitter/Telegram TCP in payment
-    // mode) land here via the extra IP routes and are simply dropped.
+    // In normal mode only DNS packets arrive (we only route FAKE_DNS).
+    // In payment mode ALL packets arrive; non-DNS ones are dropped here,
+    // which blocks Reddit/X/Telegram/browsers even with warm DNS caches.
 
     private fun dnsLoop() {
         val fd = vpnFd ?: return
@@ -183,7 +181,7 @@ class KeeVpnService : VpnService() {
             val n = try { inp.read(buf) } catch (_: Exception) { break }
             if (n < 28) continue
 
-            if (!isUdpDnsPacket(buf, n)) continue   // drop — includes Twitter/Telegram TCP in payment mode
+            if (!isUdpDnsPacket(buf, n)) continue   // drop all non-DNS (TCP, etc.)
 
             val ipHdrLen = (buf[0].toInt() and 0x0F) * 4
             val srcPort  = u16(buf, ipHdrLen)
@@ -207,7 +205,7 @@ class KeeVpnService : VpnService() {
                 }
             }
         }
-        Log.d(TAG, "DNS loop exited")
+        Log.i(TAG, "DNS loop exited")
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {

@@ -1,5 +1,7 @@
 package com.keel.service
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
@@ -26,8 +28,9 @@ class KeeVpnService : VpnService() {
         private val UPSTREAM_PRIMARY  = InetAddress.getByName("1.1.1.3")
         private val UPSTREAM_BACKUP   = InetAddress.getByName("1.0.0.3")
 
-        const val ACTION_START = "com.keel.vpn.START"
-        const val ACTION_STOP  = "com.keel.vpn.STOP"
+        const val ACTION_START    = "com.keel.vpn.START"
+        const val ACTION_STOP     = "com.keel.vpn.STOP"
+        private const val WATCHDOG_INTERVAL_MS = 45_000L
 
         // Blocked when Keel accessibility is OFF — forces user to re-enable before using these apps
         val BLOCKED_WHEN_DISABLED = setOf(
@@ -44,7 +47,12 @@ class KeeVpnService : VpnService() {
     // ── Lifecycle ──────────────────────────────────────────────────────────────
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) stopVpn() else startVpn()
+        if (intent?.action == ACTION_STOP) {
+            stopVpn()
+        } else {
+            startVpn()
+            scheduleWatchdog()   // reschedule on every start, including alarm-triggered restarts
+        }
         return START_STICKY
     }
 
@@ -57,6 +65,28 @@ class KeeVpnService : VpnService() {
     override fun onRevoke() {
         stopVpn()
     }
+
+    // ── Self-watchdog ──────────────────────────────────────────────────────────
+    // Schedules an alarm to restart this service every 45 s, independent of
+    // KeeService. Survives OPPO Hans killing the VPN after KeeService is off.
+
+    private fun scheduleWatchdog() {
+        getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            System.currentTimeMillis() + WATCHDOG_INTERVAL_MS,
+            watchdogIntent()
+        )
+    }
+
+    private fun cancelWatchdog() {
+        getSystemService(AlarmManager::class.java).cancel(watchdogIntent())
+    }
+
+    private fun watchdogIntent() = PendingIntent.getService(
+        this, 99,
+        Intent(this, KeeVpnService::class.java).apply { action = ACTION_START },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     // ── VPN setup ─────────────────────────────────────────────────────────────
 
@@ -77,6 +107,7 @@ class KeeVpnService : VpnService() {
     }
 
     private fun stopVpn() {
+        cancelWatchdog()
         running = false
         try { vpnFd?.close() } catch (_: Exception) {}
         vpnFd = null

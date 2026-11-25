@@ -23,6 +23,12 @@ class PaymentTileService : TileService() {
     override fun onClick() {
         val service = KeeService.instance
         if (service != null) {
+            // Explicitly keep VPN alive before disableSelf() so OPPO Hans
+            // doesn't kill it in the gap between KeeService going away and the
+            // VPN's own watchdog alarm firing.
+            startService(Intent(this, KeeVpnService::class.java).apply {
+                action = KeeVpnService.ACTION_START
+            })
             service.disableSelf()
             qsTile?.let {
                 it.state    = Tile.STATE_INACTIVE

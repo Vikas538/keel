@@ -68,13 +68,29 @@ class KeeVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { stopVpn(); return START_NOT_STICKY }
-            ACTION_PAYMENT_MODE -> executor.execute { paymentMode = true;  switchVpnMode() }
-            ACTION_NORMAL_MODE  -> executor.execute { paymentMode = false; switchVpnMode() }
-            else                -> startVpn()   // watchdog restart — respects current paymentMode
+            ACTION_PAYMENT_MODE -> {
+                savePaymentMode(true)
+                executor.execute { paymentMode = true; switchVpnMode() }
+            }
+            ACTION_NORMAL_MODE -> {
+                savePaymentMode(false)
+                executor.execute { paymentMode = false; switchVpnMode() }
+            }
+            else -> {
+                // Watchdog restart after process kill — restore persisted mode
+                paymentMode = loadPaymentMode()
+                startVpn()
+            }
         }
         scheduleWatchdog()
         return START_STICKY
     }
+
+    private fun savePaymentMode(value: Boolean) =
+        getSharedPreferences("keel_vpn", MODE_PRIVATE).edit().putBoolean("pm", value).apply()
+
+    private fun loadPaymentMode() =
+        getSharedPreferences("keel_vpn", MODE_PRIVATE).getBoolean("pm", false)
 
     override fun onDestroy() {
         stopVpn()

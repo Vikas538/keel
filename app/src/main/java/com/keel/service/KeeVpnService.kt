@@ -52,13 +52,15 @@ class KeeVpnService : VpnService() {
     // Called by Android when another VPN takes over (e.g. user's commercial VPN
     // auto-reconnects). We immediately re-establish so Keel stays in control.
     override fun onRevoke() {
-        Log.w(TAG, "VPN revoked by another app — reclaiming")
+        Log.w(TAG, "VPN revoked — restarting")
         vpnControlled = false
         vpnFd = null
         running = false
-        Thread.sleep(300L)
-        startVpn()
-        scheduleWatchdog()
+        Thread {
+            Thread.sleep(500L)
+            startVpn()
+            scheduleWatchdog()
+        }.start()
     }
 
     // ── Lifecycle ──────────────────────────────────────────────────────────────

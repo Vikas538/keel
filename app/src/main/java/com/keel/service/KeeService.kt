@@ -378,13 +378,14 @@ class KeeService : AccessibilityService() {
         val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
         Log.d(TAG, "checkSettings cls=$className title=$windowTitle")
 
-        val isAccessibilityPage =
+        val isProtectedPage =
             className.contains("accessibility", ignoreCase = true) ||
             windowTitle.contains("accessibility", ignoreCase = true) ||
-            windowTitle.contains("Keel", ignoreCase = true)
+            windowTitle.contains("Keel", ignoreCase = true) ||
+            windowTitle.contains("VPN", ignoreCase = true)
 
-        Log.d(TAG, "isAccessibilityPage=$isAccessibilityPage")
-        if (!isAccessibilityPage) return
+        Log.d(TAG, "isProtectedPage=$isProtectedPage")
+        if (!isProtectedPage) return
 
         settingsDialogShown = true
         // Send user to home screen so they can't interact with settings at all

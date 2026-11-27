@@ -11,13 +11,13 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="24dp"
-        android:paddingTop="56dp"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="52dp"
         android:paddingBottom="40dp">
 
-        <!-- ═══════════════════════════════════════════════════════════════ -->
-        <!-- SETUP SECTION — visible until all 3 steps complete             -->
-        <!-- ═══════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
+        <!-- SETUP SECTION                                                     -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
         <LinearLayout
             android:id="@+id/layoutSetup"
             android:layout_width="match_parent"
@@ -26,28 +26,43 @@
             android:gravity="center_horizontal"
             android:visibility="visible">
 
-            <TextView
+            <!-- Logo row -->
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="KEEL"
-                android:textColor="@color/text_primary"
-                android:textSize="28sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.25"/>
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:src="@drawable/ic_shield"
+                    android:tint="@color/text_secondary"
+                    android:layout_marginEnd="8dp"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="KEEL"
+                    android:textColor="@color/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.3"/>
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Content Protection"
+                android:text="Complete setup to activate protection"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:layout_marginTop="2dp"/>
+                android:textSize="13sp"
+                android:layout_marginTop="6dp"/>
 
-            <!-- Circular progress ring with centre text -->
+            <!-- Circular progress ring -->
             <FrameLayout
-                android:layout_width="180dp"
-                android:layout_height="180dp"
-                android:layout_marginTop="40dp">
+                android:layout_width="156dp"
+                android:layout_height="156dp"
+                android:layout_marginTop="36dp">
 
                 <com.google.android.material.progressindicator.CircularProgressIndicator
                     android:id="@+id/progressSetup"
@@ -55,7 +70,7 @@
                     android:layout_height="match_parent"
                     android:max="3"
                     android:progress="0"
-                    app:indicatorSize="180dp"
+                    app:indicatorSize="156dp"
                     app:trackThickness="10dp"
                     app:indicatorColor="@color/accent_blue"
                     app:trackColor="@color/bg_card_stroke"
@@ -73,50 +88,41 @@
                         android:layout_height="wrap_content"
                         android:text="0/3"
                         android:textColor="@color/text_primary"
-                        android:textSize="34sp"
+                        android:textSize="32sp"
                         android:textStyle="bold"/>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="steps done"
+                        android:text="steps"
                         android:textColor="@color/text_secondary"
-                        android:textSize="12sp"
-                        android:layout_marginTop="2dp"/>
-
+                        android:textSize="12sp"/>
                 </LinearLayout>
             </FrameLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Complete setup to activate protection"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:gravity="center"
-                android:layout_marginTop="20dp"/>
-
-            <!-- Step cards -->
+            <!-- Setup step cards -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_status_card"
-                android:padding="20dp"
+                android:padding="16dp"
                 android:layout_marginTop="28dp">
 
                 <!-- Step 1: Accessibility -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="58dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical">
 
                     <TextView
-                        android:layout_width="32dp"
-                        android:layout_height="wrap_content"
-                        android:text="⚙️"
-                        android:textSize="20sp"/>
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:text="⚙"
+                        android:textSize="20sp"
+                        android:gravity="center"
+                        android:textColor="@color/text_secondary"/>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -130,7 +136,8 @@
                             android:layout_height="wrap_content"
                             android:text="Accessibility Service"
                             android:textColor="@color/text_primary"
-                            android:textSize="14sp"/>
+                            android:textSize="14sp"
+                            android:textStyle="bold"/>
 
                         <TextView
                             android:id="@+id/tvA11yStatus"
@@ -140,7 +147,6 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp"/>
-
                     </LinearLayout>
                 </LinearLayout>
 
@@ -149,15 +155,16 @@
                 <!-- Step 2: DNS Filter -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="58dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical">
 
                     <TextView
-                        android:layout_width="32dp"
-                        android:layout_height="wrap_content"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
                         android:text="🔒"
-                        android:textSize="20sp"/>
+                        android:textSize="20sp"
+                        android:gravity="center"/>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -171,7 +178,8 @@
                             android:layout_height="wrap_content"
                             android:text="DNS Content Filter"
                             android:textColor="@color/text_primary"
-                            android:textSize="14sp"/>
+                            android:textSize="14sp"
+                            android:textStyle="bold"/>
 
                         <TextView
                             android:id="@+id/tvVpnStatus"
@@ -181,7 +189,6 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp"/>
-
                     </LinearLayout>
                 </LinearLayout>
 
@@ -190,15 +197,16 @@
                 <!-- Step 3: Device Admin -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="58dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical">
 
                     <TextView
-                        android:layout_width="32dp"
-                        android:layout_height="wrap_content"
-                        android:text="🛡️"
-                        android:textSize="20sp"/>
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:text="🛡"
+                        android:textSize="20sp"
+                        android:gravity="center"/>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -212,7 +220,8 @@
                             android:layout_height="wrap_content"
                             android:text="Device Admin (Uninstall Lock)"
                             android:textColor="@color/text_primary"
-                            android:textSize="14sp"/>
+                            android:textSize="14sp"
+                            android:textStyle="bold"/>
 
                         <TextView
                             android:id="@+id/tvAdminStatus"
@@ -222,13 +231,10 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp"/>
-
                     </LinearLayout>
                 </LinearLayout>
-
             </LinearLayout>
 
-            <!-- Next step button -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnEnable"
                 android:layout_width="match_parent"
@@ -239,217 +245,416 @@
                 android:textStyle="bold"
                 app:backgroundTint="@color/accent_blue"
                 app:cornerRadius="28dp"
-                android:layout_marginTop="24dp"/>
+                android:layout_marginTop="20dp"/>
 
         </LinearLayout>
 
-        <!-- ═══════════════════════════════════════════════════════════════ -->
-        <!-- ACTIVE SECTION — shown when all 3 steps complete               -->
-        <!-- ═══════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
+        <!-- ACTIVE SECTION                                                    -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
         <LinearLayout
             android:id="@+id/layoutActive"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:gravity="center_horizontal"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <!-- Header: shield + KEEL + ACTIVE badge -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="KEEL"
-                android:textColor="@color/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.25"/>
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-            <!-- Streak card -->
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:src="@drawable/ic_shield"
+                    android:tint="@color/status_active"/>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="10dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="KEEL"
+                        android:textColor="@color/text_primary"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.3"/>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Content Protection"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"/>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_active_pill"
+                    android:paddingHorizontal="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="●"
+                        android:textColor="@color/status_active"
+                        android:textSize="8sp"/>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text=" ACTIVE"
+                        android:textColor="@color/status_active"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.1"/>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Streak card with gradient + top accent bar -->
             <LinearLayout
                 android:id="@+id/cardStreak"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_status_card"
-                android:padding="32dp"
-                android:gravity="center"
+                android:background="@drawable/bg_streak_card"
                 android:layout_marginTop="20dp">
 
-                <TextView
-                    android:id="@+id/tvStreakEmoji"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🌱"
-                    android:textSize="48sp"/>
+                <!-- Blue→green gradient top bar -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:background="@drawable/bg_accent_top_bar"/>
 
-                <TextView
-                    android:id="@+id/tvStreakCount"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="0"
-                    android:textColor="@color/text_primary"
-                    android:textSize="72sp"
-                    android:textStyle="bold"
-                    android:layout_marginTop="4dp"
-                    android:lineSpacingExtra="-8dp"/>
+                    android:orientation="vertical"
+                    android:padding="24dp"
+                    android:gravity="center">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="DAY STREAK"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:textAllCaps="true"
-                    android:letterSpacing="0.2"/>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="CLEAN STREAK"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:textAllCaps="true"
+                        android:letterSpacing="0.2"/>
 
-                <TextView
-                    android:id="@+id/tvStreakMotivation"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Every day counts."
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="italic"
-                    android:gravity="center"
-                    android:layout_marginTop="16dp"/>
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="8dp">
 
-                <TextView
-                    android:id="@+id/tvBestStreak"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Best: 0 days"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp"
-                    android:layout_marginTop="8dp"/>
+                        <TextView
+                            android:id="@+id/tvStreakEmoji"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="🌱"
+                            android:textSize="40sp"
+                            android:layout_marginEnd="6dp"/>
 
+                        <TextView
+                            android:id="@+id/tvStreakCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textColor="@color/text_primary"
+                            android:textSize="80sp"
+                            android:textStyle="bold"
+                            android:lineSpacingExtra="-10dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="DAYS"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            android:textAllCaps="true"
+                            android:letterSpacing="0.1"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginBottom="10dp"
+                            android:layout_gravity="bottom"/>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvStreakMotivation"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Every day counts."
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="italic"
+                        android:gravity="center"
+                        android:layout_marginTop="8dp"/>
+
+                    <View
+                        android:layout_width="48dp"
+                        android:layout_height="1dp"
+                        android:background="@color/bg_card_stroke"
+                        android:layout_marginVertical="12dp"/>
+
+                    <TextView
+                        android:id="@+id/tvBestStreak"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Best: 0 days"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"/>
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- Per-app status card -->
+            <!-- App status card -->
             <LinearLayout
                 android:id="@+id/cardApps"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_status_card"
-                android:padding="20dp"
                 android:layout_marginTop="16dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- Card header -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="APP STATUS"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp"
-                    android:textAllCaps="true"
-                    android:letterSpacing="0.1"
-                    android:layout_marginBottom="14dp"/>
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="20dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="12dp">
 
-                <!-- Brave row -->
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="MONITORED APPS"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:textAllCaps="true"
+                        android:letterSpacing="0.1"/>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="tap to unlock"
+                        android:textColor="@color/text_hint"
+                        android:textSize="11sp"/>
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
+
+                <!-- Brave -->
                 <LinearLayout
                     android:id="@+id/rowBrave"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
+                    android:paddingHorizontal="20dp"
                     android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Brave" android:textColor="@color/text_primary" android:textSize="14sp"/>
-                    <TextView android:id="@+id/dotBrave1" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint"/>
-                    <TextView android:id="@+id/dotBrave2" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/dotBrave3" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/tvBraveStatus" android:layout_width="100dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace"/>
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="wrap_content"
+                        android:text="🦁"
+                        android:textSize="18sp"/>
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Brave"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:layout_marginStart="10dp"/>
+
+                    <TextView android:id="@+id/dotBrave1" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint"/>
+                    <TextView android:id="@+id/dotBrave2" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/dotBrave3" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/tvBraveStatus" android:layout_width="84dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace" android:layout_marginStart="8dp"/>
                 </LinearLayout>
 
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke" android:layout_marginHorizontal="20dp"/>
 
-                <!-- Chrome row -->
+                <!-- Chrome -->
                 <LinearLayout
                     android:id="@+id/rowChrome"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
+                    android:paddingHorizontal="20dp"
                     android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Chrome" android:textColor="@color/text_primary" android:textSize="14sp"/>
-                    <TextView android:id="@+id/dotChrome1" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint"/>
-                    <TextView android:id="@+id/dotChrome2" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/dotChrome3" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/tvChromeStatus" android:layout_width="100dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace"/>
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="wrap_content"
+                        android:text="🌐"
+                        android:textSize="18sp"/>
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Chrome"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:layout_marginStart="10dp"/>
+
+                    <TextView android:id="@+id/dotChrome1" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint"/>
+                    <TextView android:id="@+id/dotChrome2" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/dotChrome3" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/tvChromeStatus" android:layout_width="84dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace" android:layout_marginStart="8dp"/>
                 </LinearLayout>
 
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke" android:layout_marginHorizontal="20dp"/>
 
-                <!-- X row -->
+                <!-- X (Twitter) -->
                 <LinearLayout
                     android:id="@+id/rowX"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
+                    android:paddingHorizontal="20dp"
                     android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="X (Twitter)" android:textColor="@color/text_primary" android:textSize="14sp"/>
-                    <TextView android:id="@+id/dotX1" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint"/>
-                    <TextView android:id="@+id/dotX2" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/dotX3" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/tvXStatus" android:layout_width="100dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace"/>
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="wrap_content"
+                        android:text="✕"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary"
+                        android:gravity="center"
+                        android:textStyle="bold"/>
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="X (Twitter)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:layout_marginStart="10dp"/>
+
+                    <TextView android:id="@+id/dotX1" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint"/>
+                    <TextView android:id="@+id/dotX2" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/dotX3" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/tvXStatus" android:layout_width="84dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace" android:layout_marginStart="8dp"/>
                 </LinearLayout>
 
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke" android:layout_marginHorizontal="20dp"/>
 
-                <!-- Reddit row -->
+                <!-- Reddit -->
                 <LinearLayout
                     android:id="@+id/rowReddit"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
+                    android:paddingHorizontal="20dp"
                     android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Reddit" android:textColor="@color/text_primary" android:textSize="14sp"/>
-                    <TextView android:id="@+id/dotReddit1" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint"/>
-                    <TextView android:id="@+id/dotReddit2" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/dotReddit3" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/tvRedditStatus" android:layout_width="100dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace"/>
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="wrap_content"
+                        android:text="👽"
+                        android:textSize="18sp"/>
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Reddit"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:layout_marginStart="10dp"/>
+
+                    <TextView android:id="@+id/dotReddit1" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint"/>
+                    <TextView android:id="@+id/dotReddit2" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/dotReddit3" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/tvRedditStatus" android:layout_width="84dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace" android:layout_marginStart="8dp"/>
                 </LinearLayout>
 
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke"/>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/bg_card_stroke" android:layout_marginHorizontal="20dp"/>
 
-                <!-- Telegram row -->
+                <!-- Telegram -->
                 <LinearLayout
                     android:id="@+id/rowTelegram"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
+                    android:paddingHorizontal="20dp"
                     android:clickable="true"
-                    android:focusable="true">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Telegram" android:textColor="@color/text_primary" android:textSize="14sp"/>
-                    <TextView android:id="@+id/dotTelegram1" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint"/>
-                    <TextView android:id="@+id/dotTelegram2" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/dotTelegram3" android:layout_width="18dp" android:layout_height="18dp" android:text="●" android:textSize="14sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
-                    <TextView android:id="@+id/tvTelegramStatus" android:layout_width="100dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace"/>
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="wrap_content"
+                        android:text="✈"
+                        android:textSize="18sp"
+                        android:textColor="@color/accent_blue"
+                        android:gravity="center"/>
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Telegram"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:layout_marginStart="10dp"/>
+
+                    <TextView android:id="@+id/dotTelegram1" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint"/>
+                    <TextView android:id="@+id/dotTelegram2" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/dotTelegram3" android:layout_width="16dp" android:layout_height="16dp" android:text="●" android:textSize="11sp" android:gravity="center" android:textColor="@color/text_hint" android:layout_marginStart="4dp"/>
+                    <TextView android:id="@+id/tvTelegramStatus" android:layout_width="84dp" android:layout_height="wrap_content" android:text="Open" android:textColor="@color/status_active" android:textSize="12sp" android:textStyle="bold" android:gravity="end" android:fontFamily="monospace" android:layout_marginStart="8dp"/>
                 </LinearLayout>
 
+                <View android:layout_width="match_parent" android:layout_height="8dp"/>
             </LinearLayout>
 
         </LinearLayout>
 
-        <!-- ═══════════════════════════════════════════════════════════════ -->
-        <!-- BOTTOM — always visible                                         -->
-        <!-- ═══════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
+        <!-- BOTTOM — always visible                                           -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPaymentMode"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:text="🔒  Disable Keel (requires password)"
+            android:text="Disable Keel  (requires password)"
             android:textSize="14sp"
-            android:textColor="@color/white"
+            android:textColor="@color/status_inactive"
             android:textStyle="bold"
-            app:backgroundTint="@color/bg_card_stroke"
+            app:backgroundTint="@color/bg_dark"
             app:strokeColor="@color/status_inactive"
-            app:strokeWidth="1dp"
+            app:strokeWidth="1.5dp"
             app:cornerRadius="26dp"
             android:layout_marginTop="28dp"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"/>
@@ -458,35 +663,47 @@
             android:id="@+id/tvPaymentHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Enter password to open Accessibility Settings and disable Keel"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp"
+            android:text="For payments requiring no accessibility service"
+            android:textColor="@color/text_hint"
+            android:textSize="11sp"
             android:gravity="center"
             android:layout_marginTop="6dp"/>
 
-        <TextView
-            android:id="@+id/tvChangeAdminPass"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔑 Change protection password"
-            android:textColor="@color/accent_blue"
-            android:textSize="14sp"
-            android:textStyle="bold"
+            android:orientation="horizontal"
             android:gravity="center"
-            android:paddingTop="12dp"
-            android:paddingBottom="8dp"
-            android:layout_marginTop="28dp"/>
+            android:layout_marginTop="32dp">
 
-        <TextView
-            android:id="@+id/tvRemoveAdmin"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🗑 Remove protection (disable admin)"
-            android:textColor="@color/status_inactive"
-            android:textSize="13sp"
-            android:gravity="center"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"/>
+            <TextView
+                android:id="@+id/tvChangeAdminPass"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Change Password"
+                android:textColor="@color/accent_blue"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="8dp"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="  ·  "
+                android:textColor="@color/text_hint"
+                android:textSize="13sp"/>
+
+            <TextView
+                android:id="@+id/tvRemoveAdmin"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Remove Protection"
+                android:textColor="@color/status_inactive"
+                android:textSize="13sp"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="8dp"/>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvVersion"

@@ -367,12 +367,14 @@ class KeeService : AccessibilityService() {
 
         val className   = event.className?.toString() ?: ""
         val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
+        Log.d(TAG, "checkSettings cls=$className title=$windowTitle")
 
         val isAccessibilityPage =
             className.contains("accessibility", ignoreCase = true) ||
             windowTitle.contains("accessibility", ignoreCase = true) ||
-            windowTitle.equals("Keel", ignoreCase = true)
+            windowTitle.contains("Keel", ignoreCase = true)
 
+        Log.d(TAG, "isAccessibilityPage=$isAccessibilityPage")
         if (!isAccessibilityPage) return
 
         settingsDialogShown = true

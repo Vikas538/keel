@@ -47,9 +47,7 @@ class UnlockActivity : Activity() {
                         }
                     }
                     else -> {
-                        if (correct) {
-                            KeeService.setRestrictedMode(this, false)
-                        } else {
+                        if (!correct) {
                             Toast.makeText(this, "Wrong password", Toast.LENGTH_SHORT).show()
                         }
                     }

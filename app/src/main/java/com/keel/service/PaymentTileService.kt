@@ -10,19 +10,12 @@ class PaymentTileService : TileService() {
 
     override fun onStartListening() {
         val tile = qsTile ?: return
-        when {
-            KeeService.instance == null -> {
-                tile.state    = Tile.STATE_INACTIVE
-                tile.subtitle = "Off – tap to re-enable"
-            }
-            KeeService.isRestrictedMode(this) -> {
-                tile.state    = Tile.STATE_INACTIVE
-                tile.subtitle = "Restricted – tap to resume"
-            }
-            else -> {
-                tile.state    = Tile.STATE_ACTIVE
-                tile.subtitle = "On – tap to restrict"
-            }
+        if (KeeService.instance != null) {
+            tile.state    = Tile.STATE_ACTIVE
+            tile.subtitle = "On – tap for payment"
+        } else {
+            tile.state    = Tile.STATE_INACTIVE
+            tile.subtitle = "Off – tap to re-enable"
         }
         tile.updateTile()
     }
@@ -30,23 +23,14 @@ class PaymentTileService : TileService() {
     override fun onClick() {
         val service = KeeService.instance
         if (service != null) {
-            if (KeeService.isRestrictedMode(this)) {
-                // Exit restricted mode — back to normal monitoring (free, no password)
-                KeeService.setRestrictedMode(this, false)
-                qsTile?.let {
-                    it.state    = Tile.STATE_ACTIVE
-                    it.subtitle = "On – tap to restrict"
-                    it.updateTile()
-                }
-            } else {
-                // Enter restricted mode — accessibility stays on and blocks
-                // monitored apps; disableSelf() fires only when a payment app opens
-                KeeService.setRestrictedMode(this, true)
-                qsTile?.let {
-                    it.state    = Tile.STATE_INACTIVE
-                    it.subtitle = "Restricted – tap to resume"
-                    it.updateTile()
-                }
+            // Disable accessibility so payment apps (Paytm etc.) can take screenshots.
+            // VPN keeps running in DNS-only mode so porn sites stay blocked.
+            // Re-enable Keel from Accessibility Settings after payment.
+            service.disableSelf()
+            qsTile?.let {
+                it.state    = Tile.STATE_INACTIVE
+                it.subtitle = "Off – tap to re-enable"
+                it.updateTile()
             }
         } else {
             val pi = PendingIntent.getActivity(

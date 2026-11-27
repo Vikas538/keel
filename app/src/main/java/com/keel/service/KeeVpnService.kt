@@ -43,29 +43,11 @@ class KeeVpnService : VpnService() {
             "telegram.org", "t.me", "telegram.me", "telegra.ph",
         )
 
-        // Payment apps bypass the VPN entirely so they can reach their servers.
-        private val PAYMENT_APP_PACKAGES = listOf(
-            "net.one97.paytm",
-            "com.phonepe.app",
-            "in.org.npci.upiapp",
-            "com.google.android.apps.nbu.paisa.user",
-            "com.dreamplug.androidapp",
-        )
     }
 
     private var vpnFd: ParcelFileDescriptor? = null
-    @Volatile private var running     = false
-    @Volatile private var paymentMode = false
+    @Volatile private var running = false
     private val executor = Executors.newCachedThreadPool()
-
-    // Reacts immediately when accessibility services setting changes.
-    private val accessibilityObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) {
-            val correct = !isKeeEnabled()
-            Log.i(TAG, "Accessibility changed → paymentMode should be $correct (now $paymentMode)")
-            if (paymentMode != correct) executor.execute { paymentMode = correct; switchVpnMode() }
-        }
-    }
 
     // Called by Android when another VPN takes over (e.g. user's commercial VPN
     // auto-reconnects). We immediately re-establish so Keel stays in control.
@@ -83,26 +65,12 @@ class KeeVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopVpn(); return START_NOT_STICKY }
-
-        contentResolver.registerContentObserver(
-            android.provider.Settings.Secure.getUriFor(
-                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ),
-            false, accessibilityObserver
-        )
-
-        val correct = !isKeeEnabled()
-        when {
-            vpnFd == null          -> { paymentMode = correct; startVpn() }
-            paymentMode != correct -> executor.execute { paymentMode = correct; switchVpnMode() }
-        }
-
+        if (vpnFd == null) startVpn()
         scheduleWatchdog()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        contentResolver.unregisterContentObserver(accessibilityObserver)
         stopVpn()
         executor.shutdownNow()
         super.onDestroy()
@@ -148,19 +116,7 @@ class KeeVpnService : VpnService() {
             .addDnsServer(FAKE_DNS)
             .setMtu(MTU)
 
-        if (paymentMode) {
-            // Route ALL traffic through TUN. dnsLoop drops non-DNS packets, so
-            // X, Reddit, Telegram, Chrome, Brave — everything — is blocked.
-            // Payment apps are excluded from VPN so they reach their servers.
-            builder.addRoute("0.0.0.0", 0)
-            for (pkg in PAYMENT_APP_PACKAGES) {
-                try { builder.addDisallowedApplication(pkg) }
-                catch (e: Exception) { Log.w(TAG, "addDisallowedApplication $pkg: $e") }
-            }
-            Log.i(TAG, "VPN payment mode: all traffic blocked except payment apps")
-        } else {
-            builder.addRoute(FAKE_DNS, 32)
-        }
+        builder.addRoute(FAKE_DNS, 32)
 
         vpnFd = builder.establish()
             ?: run { Log.e(TAG, "establish() returned null"); return }
@@ -168,7 +124,7 @@ class KeeVpnService : VpnService() {
         vpnControlled = true
         running = true
         Thread(::dnsLoop, "keel-dns").start()
-        Log.i(TAG, "VPN started paymentMode=$paymentMode")
+        Log.i(TAG, "VPN started")
     }
 
     private fun stopVpn() {

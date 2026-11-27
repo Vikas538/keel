@@ -89,6 +89,7 @@ class KeeService : AccessibilityService() {
             svc.settingsDialogShown = false
             svc.performGlobalAction(GLOBAL_ACTION_BACK)
         }
+    }
 
     @Volatile private var settingsDialogShown = false
     private var lastBlockMs = 0L

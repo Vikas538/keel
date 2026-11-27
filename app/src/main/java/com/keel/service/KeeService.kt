@@ -390,12 +390,18 @@ class KeeService : AccessibilityService() {
         if (LockManager.isSettingsBypassActive(this)) return
         if (awaitingSettingsPassword) return
 
-        val keelInEvent = event.text?.any { it.contains("Keel", ignoreCase = true) } == true
-                       || event.contentDescription?.contains("Keel", ignoreCase = true) == true
-        val keelInWindow = rootInActiveWindow?.window?.title?.contains("Keel", ignoreCase = true) == true
-        val keelInTree   = nodeContainsKeel(rootInActiveWindow)
+        // Only protect accessibility settings — not VPN or other settings pages
+        val className = event.className?.toString() ?: ""
+        val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
+        val isAccessibilityPage = className.contains("accessibility", ignoreCase = true)
+                                || windowTitle.contains("accessibility", ignoreCase = true)
+                                || windowTitle.contains("Accessibility", ignoreCase = true)
+        if (!isAccessibilityPage) return
 
-        if (keelInEvent || keelInWindow || keelInTree) {
+        val keelVisible = event.text?.any { it.contains("Keel", ignoreCase = true) } == true
+                       || nodeContainsKeel(rootInActiveWindow)
+
+        if (keelVisible) {
             awaitingSettingsPassword = true
             startActivity(
                 android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {

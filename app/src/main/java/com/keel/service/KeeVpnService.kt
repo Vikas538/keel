@@ -37,22 +37,13 @@ class KeeVpnService : VpnService() {
             "telegram.org", "t.me", "telegram.me", "telegra.ph",
         )
 
-        // IP-level block in payment mode — routed through TUN so cached-DNS
-        // connections are also intercepted and dropped.
-        // Twitter ASN 13414 + Telegram IP ranges.
-        private val PAYMENT_MODE_IP_BLOCKS = listOf(
-            "104.244.42.0" to 22,
-            "104.244.46.0" to 22,
-            "192.133.76.0" to 22,
-            "199.59.148.0" to 22,
-            "199.59.149.0" to 22,
-            "199.59.150.0" to 22,
-            "199.59.151.0" to 22,
-            "91.108.4.0"   to 22,
-            "91.108.8.0"   to 22,
-            "91.108.12.0"  to 22,
-            "91.108.56.0"  to 22,
-            "149.154.160.0" to 20,
+        // Payment apps bypass the VPN entirely so they can reach their servers.
+        private val PAYMENT_APP_PACKAGES = listOf(
+            "net.one97.paytm",
+            "com.phonepe.app",
+            "in.org.npci.upiapp",
+            "com.google.android.apps.nbu.paisa.user",
+            "com.dreamplug.androidapp",
         )
     }
 
@@ -128,15 +119,20 @@ class KeeVpnService : VpnService() {
             .setSession("Keel")
             .addAddress(VPN_ADDR, 32)
             .addDnsServer(FAKE_DNS)
-            .addRoute(FAKE_DNS, 32)
             .setMtu(MTU)
 
         if (paymentMode) {
-            for ((ip, prefix) in PAYMENT_MODE_IP_BLOCKS) {
-                try { builder.addRoute(ip, prefix) }
-                catch (e: Exception) { Log.w(TAG, "addRoute $ip/$prefix: $e") }
+            // Route ALL traffic through TUN. dnsLoop drops non-DNS packets, so
+            // X, Reddit, Telegram, Chrome, Brave — everything — is blocked.
+            // Payment apps are excluded from VPN so they reach their servers.
+            builder.addRoute("0.0.0.0", 0)
+            for (pkg in PAYMENT_APP_PACKAGES) {
+                try { builder.addDisallowedApplication(pkg) }
+                catch (e: Exception) { Log.w(TAG, "addDisallowedApplication $pkg: $e") }
             }
-            Log.d(TAG, "VPN payment mode: IP blocking active")
+            Log.i(TAG, "VPN payment mode: all traffic blocked except payment apps")
+        } else {
+            builder.addRoute(FAKE_DNS, 32)
         }
 
         vpnFd = builder.establish()
@@ -144,7 +140,7 @@ class KeeVpnService : VpnService() {
 
         running = true
         Thread(::dnsLoop, "keel-dns").start()
-        Log.d(TAG, "VPN started paymentMode=$paymentMode")
+        Log.i(TAG, "VPN started paymentMode=$paymentMode")
     }
 
     private fun stopVpn() {

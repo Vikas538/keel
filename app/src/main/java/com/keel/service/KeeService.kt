@@ -75,27 +75,9 @@ class KeeService : AccessibilityService() {
             PKG_BRAVE, PKG_CHROME, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
         )
 
-        private val SETTINGS_PKGS = setOf(
-            "com.android.settings",
-            "com.coloros.settings",
-            "com.oppo.settings",
-        )
-
         var instance: KeeService? = null
-
-        /** Called by UnlockActivity when settings password was accepted */
-        fun onSettingsUnlocked() { instance?.awaitingSettingsPassword = false }
-
-        /** Called by UnlockActivity when settings password was rejected/cancelled */
-        fun onSettingsDenied() {
-            val svc = instance ?: return
-            svc.awaitingSettingsPassword = false
-            svc.performGlobalAction(GLOBAL_ACTION_BACK)
-        }
-
     }
 
-    @Volatile var awaitingSettingsPassword = false
     private var lastBlockMs = 0L
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
@@ -142,7 +124,6 @@ class KeeService : AccessibilityService() {
             performBlock(); return
         }
 
-        if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
         when (pkg) {
             PKG_BRAVE, PKG_CHROME -> checkBrave(event, pkg)
             PKG_TWITTER           -> checkTwitter()
@@ -359,33 +340,4 @@ class KeeService : AccessibilityService() {
         }
     }
 
-    // ── Self-protection ───────────────────────────────────────────────────────
-
-    private fun checkSettings(event: AccessibilityEvent) {
-        if (LockManager.isSettingsBypassActive(this)) return
-        if (awaitingSettingsPassword) return
-
-        val keelVisible = event.text?.any { it.contains("Keel", ignoreCase = true) } == true
-                       || nodeContainsKeel(rootInActiveWindow)
-
-        if (keelVisible) {
-            awaitingSettingsPassword = true
-            startActivity(
-                android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {
-                    putExtra(com.keel.ui.UnlockActivity.EXTRA_MODE, com.keel.ui.UnlockActivity.MODE_SETTINGS_BYPASS)
-                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-            )
-        }
-    }
-
-    private fun nodeContainsKeel(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
-        if (node == null) return false
-        if (node.text?.contains("Keel", ignoreCase = true) == true) return true
-        if (node.contentDescription?.contains("Keel", ignoreCase = true) == true) return true
-        for (i in 0 until node.childCount) {
-            if (nodeContainsKeel(node.getChild(i))) return true
-        }
-        return false
-    }
 }

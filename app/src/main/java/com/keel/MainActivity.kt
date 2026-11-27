@@ -238,20 +238,26 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // ── Payment mode ──────────────────────────────────────────────────────────
+    // ── Disable Keel (password-protected) ────────────────────────────────────
 
     private fun startPaymentMode() {
+        val input = EditText(this).apply {
+            hint = "Password"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                        android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setPadding(48, 32, 48, 32)
+        }
         AlertDialog.Builder(this)
-            .setTitle("💳 Payment Mode")
-            .setMessage(
-                "1. Tap OK — accessibility settings will open\n" +
-                "2. Tap Keel → toggle it OFF\n" +
-                "3. Go back and make your payment\n" +
-                "4. Open Keel again → tap Enable to re-activate"
-            )
-            .setPositiveButton("Open Settings") { _, _ ->
-                LockManager.setSettingsBypass(this)
-                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            .setTitle("Disable Keel")
+            .setMessage("Enter the password to open Accessibility Settings.")
+            .setView(input)
+            .setPositiveButton("Unlock") { _, _ ->
+                if (LockManager.checkPassword(this, input.text.toString())) {
+                    LockManager.setSettingsBypass(this)
+                    startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    Toast.makeText(this, "Wrong password.", Toast.LENGTH_SHORT).show()
+                }
             }
             .setNegativeButton("Cancel", null)
             .show()

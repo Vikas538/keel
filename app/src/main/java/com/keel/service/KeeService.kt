@@ -378,6 +378,8 @@ class KeeService : AccessibilityService() {
         if (!isAccessibilityPage) return
 
         settingsDialogShown = true
+        // Kick user out of the page immediately — before dialog even appears
+        performGlobalAction(GLOBAL_ACTION_BACK)
         startActivity(
             android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {
                 putExtra(com.keel.ui.UnlockActivity.EXTRA_MODE, com.keel.ui.UnlockActivity.MODE_SETTINGS_BYPASS)

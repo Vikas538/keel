@@ -40,6 +40,10 @@ class UnlockActivity : Activity() {
                     if (correct) {
                         LockManager.setSettingsBypass(this)
                         KeeService.onSettingsUnlocked()
+                        // Send them to accessibility settings now that they're authorized
+                        startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                        })
                     } else {
                         Toast.makeText(this, "Wrong password", Toast.LENGTH_SHORT).show()
                         KeeService.onSettingsDenied()

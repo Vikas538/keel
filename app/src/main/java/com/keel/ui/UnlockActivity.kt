@@ -36,17 +36,27 @@ class UnlockActivity : Activity() {
             .setView(input)
             .setPositiveButton("Unlock") { _, _ ->
                 val correct = LockManager.checkPassword(this, input.text.toString())
-                when (mode) {
-                    else -> {
-                        if (!correct) {
-                            Toast.makeText(this, "Wrong password", Toast.LENGTH_SHORT).show()
-                        }
+                if (mode == MODE_SETTINGS_BYPASS) {
+                    if (correct) {
+                        LockManager.setSettingsBypass(this)
+                        KeeService.onSettingsUnlocked()
+                    } else {
+                        Toast.makeText(this, "Wrong password", Toast.LENGTH_SHORT).show()
+                        KeeService.onSettingsDenied()
                     }
+                } else {
+                    if (!correct) Toast.makeText(this, "Wrong password", Toast.LENGTH_SHORT).show()
                 }
                 finish()
             }
-            .setNegativeButton("Cancel") { _, _ -> finish() }
-            .setOnCancelListener { finish() }
+            .setNegativeButton("Cancel") { _, _ ->
+                if (mode == MODE_SETTINGS_BYPASS) KeeService.onSettingsDenied()
+                finish()
+            }
+            .setOnCancelListener {
+                if (mode == MODE_SETTINGS_BYPASS) KeeService.onSettingsDenied()
+                finish()
+            }
             .show()
     }
 }

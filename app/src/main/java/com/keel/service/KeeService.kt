@@ -75,9 +75,22 @@ class KeeService : AccessibilityService() {
             PKG_BRAVE, PKG_CHROME, PKG_TWITTER, PKG_REDDIT, PKG_TELEGRAM
         )
 
-        var instance: KeeService? = null
-    }
+        private val SETTINGS_PKGS = setOf(
+            "com.android.settings",
+            "com.coloros.settings",
+            "com.oppo.settings",
+        )
 
+        var instance: KeeService? = null
+
+        fun onSettingsUnlocked() { instance?.settingsDialogShown = false }
+        fun onSettingsDenied() {
+            val svc = instance ?: return
+            svc.settingsDialogShown = false
+            svc.performGlobalAction(GLOBAL_ACTION_BACK)
+        }
+
+    @Volatile private var settingsDialogShown = false
     private var lastBlockMs = 0L
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
@@ -122,6 +135,11 @@ class KeeService : AccessibilityService() {
 
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
             performBlock(); return
+        }
+
+        if (pkg in SETTINGS_PKGS &&
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            checkSettings(event); return
         }
 
         when (pkg) {
@@ -338,6 +356,31 @@ class KeeService : AccessibilityService() {
                 action = KeeVpnService.ACTION_START
             })
         }
+    }
+
+    // ── Settings protection ───────────────────────────────────────────────────
+
+    private fun checkSettings(event: AccessibilityEvent) {
+        if (LockManager.isSettingsBypassActive(this)) return
+        if (settingsDialogShown) return
+
+        val className   = event.className?.toString() ?: ""
+        val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
+
+        val isAccessibilityPage =
+            className.contains("accessibility", ignoreCase = true) ||
+            windowTitle.contains("accessibility", ignoreCase = true) ||
+            windowTitle.equals("Keel", ignoreCase = true)
+
+        if (!isAccessibilityPage) return
+
+        settingsDialogShown = true
+        startActivity(
+            android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {
+                putExtra(com.keel.ui.UnlockActivity.EXTRA_MODE, com.keel.ui.UnlockActivity.MODE_SETTINGS_BYPASS)
+                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        )
     }
 
 }

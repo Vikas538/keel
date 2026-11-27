@@ -31,7 +31,7 @@ class PaymentTileService : TileService() {
         val service = KeeService.instance
         if (service != null) {
             if (KeeService.isRestrictedMode(this)) {
-                // Exit restricted mode — back to normal monitoring
+                // Exit restricted mode — back to normal monitoring (free, no password)
                 KeeService.setRestrictedMode(this, false)
                 qsTile?.let {
                     it.state    = Tile.STATE_ACTIVE

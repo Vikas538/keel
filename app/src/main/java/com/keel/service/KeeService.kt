@@ -91,12 +91,23 @@ class KeeService : AccessibilityService() {
 
         var instance: KeeService? = null
 
+        /** Called by UnlockActivity when settings password was accepted */
+        fun onSettingsUnlocked() { instance?.awaitingSettingsPassword = false }
+
+        /** Called by UnlockActivity when settings password was rejected/cancelled */
+        fun onSettingsDenied() {
+            val svc = instance ?: return
+            svc.awaitingSettingsPassword = false
+            svc.performGlobalAction(GLOBAL_ACTION_BACK)
+        }
+
         fun isRestrictedMode(ctx: android.content.Context) =
             ctx.getSharedPreferences("keel_state", MODE_PRIVATE).getBoolean("restricted", false)
         fun setRestrictedMode(ctx: android.content.Context, v: Boolean) =
             ctx.getSharedPreferences("keel_state", MODE_PRIVATE).edit().putBoolean("restricted", v).apply()
     }
 
+    @Volatile var awaitingSettingsPassword = false
     private var lastBlockMs = 0L
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
@@ -379,9 +390,16 @@ class KeeService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         if (LockManager.isSettingsBypassActive(this)) return
+        if (awaitingSettingsPassword) return   // password dialog already showing
         val root = rootInActiveWindow ?: return
         if (root.findAccessibilityNodeInfosByText("Keel").isNotEmpty()) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            awaitingSettingsPassword = true
+            startActivity(
+                android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {
+                    putExtra(com.keel.ui.UnlockActivity.EXTRA_MODE, com.keel.ui.UnlockActivity.MODE_SETTINGS_BYPASS)
+                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+            )
         }
     }
 }

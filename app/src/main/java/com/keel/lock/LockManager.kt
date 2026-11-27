@@ -79,13 +79,16 @@ object LockManager {
         prefs(ctx).getInt("${pkg}_level", 0)
 
     fun tryUnlock(ctx: Context, pkg: String, password: String): Boolean {
-        if (password != DUMMY_PASSWORD) return false
+        if (password != getAdminPassword(ctx)) return false
         prefs(ctx).edit()
             .putLong("${pkg}_until", 0L)
             .putInt("${pkg}_strikes", 0)
             .apply()
         return true
     }
+
+    fun checkPassword(ctx: Context, password: String): Boolean =
+        password == getAdminPassword(ctx)
 
     private fun triggerLock(ctx: Context, p: SharedPreferences, pkg: String) {
         val level    = p.getInt("${pkg}_level", 0)

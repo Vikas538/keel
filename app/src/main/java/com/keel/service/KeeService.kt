@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
@@ -129,9 +130,8 @@ class KeeService : AccessibilityService() {
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
             performBlock(); return
         }
-        // External VPN took over — Keel's DNS/traffic blocking is inactive.
-        // Close all monitored apps immediately so nothing slips through.
-        if (!KeeVpnService.vpnControlled && pkg in MONITORED_PKGS) {
+        // If an external VPN is running (not Keel's), close monitored apps immediately.
+        if (isExternalVpnActive() && pkg in MONITORED_PKGS) {
             performBlock(); return
         }
         if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
@@ -324,6 +324,17 @@ class KeeService : AccessibilityService() {
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
             }
         )
+    }
+
+    // ── External VPN detection ───────────────────────────────────────────────
+
+    private fun isExternalVpnActive(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val net = cm.activeNetwork ?: return false
+        if (cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) return false
+        // Active VPN is external if it doesn't have Keel's TUN address
+        val addrs = cm.getLinkProperties(net)?.linkAddresses ?: return true
+        return addrs.none { it.address.hostAddress == "10.111.111.1" }
     }
 
     // ── VPN watchdog ─────────────────────────────────────────────────────────

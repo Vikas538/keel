@@ -3,7 +3,10 @@ package com.keel.service
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.VpnService
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import java.io.FileInputStream
@@ -52,19 +55,42 @@ class KeeVpnService : VpnService() {
     @Volatile private var paymentMode = false
     private val executor = Executors.newCachedThreadPool()
 
+    // Reacts immediately when accessibility services setting changes.
+    private val accessibilityObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            val correct = !isKeeEnabled()
+            Log.i(TAG, "Accessibility changed → paymentMode should be $correct (now $paymentMode)")
+            if (paymentMode != correct) executor.execute { paymentMode = correct; switchVpnMode() }
+        }
+    }
+
+    // Called by Android when another VPN takes over (e.g. user's commercial VPN
+    // auto-reconnects). We immediately re-establish so Keel stays in control.
+    override fun onRevoke() {
+        Log.w(TAG, "VPN revoked by another app — reclaiming")
+        vpnFd = null
+        running = false
+        Thread.sleep(300L)
+        startVpn()
+        scheduleWatchdog()
+    }
+
     // ── Lifecycle ──────────────────────────────────────────────────────────────
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopVpn(); return START_NOT_STICKY }
 
-        // Derive payment mode directly from accessibility service state.
-        // Works on every start: watchdog restart, explicit call from tile or
-        // KeeService, process kill + restart — no SharedPreferences needed.
+        contentResolver.registerContentObserver(
+            android.provider.Settings.Secure.getUriFor(
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ),
+            false, accessibilityObserver
+        )
+
         val correct = !isKeeEnabled()
         when {
             vpnFd == null          -> { paymentMode = correct; startVpn() }
             paymentMode != correct -> executor.execute { paymentMode = correct; switchVpnMode() }
-            // already running in correct mode — nothing to do
         }
 
         scheduleWatchdog()
@@ -72,13 +98,10 @@ class KeeVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        contentResolver.unregisterContentObserver(accessibilityObserver)
         stopVpn()
         executor.shutdownNow()
         super.onDestroy()
-    }
-
-    override fun onRevoke() {
-        stopVpn()
     }
 
     // ── Mode switch ────────────────────────────────────────────────────────────

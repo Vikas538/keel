@@ -155,8 +155,11 @@ class KeeService : AccessibilityService() {
             performBlock(); return
         }
 
-        // Payment apps always get disableSelf — they need screenshot capability
+        // Payment apps: stop VPN + disable accessibility so they can take screenshots
         if (pkg in PAYMENT_PKGS) {
+            stopService(Intent(this, KeeVpnService::class.java).apply {
+                action = KeeVpnService.ACTION_STOP
+            })
             disableSelf()
             return
         }

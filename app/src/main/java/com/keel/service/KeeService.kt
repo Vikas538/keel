@@ -387,12 +387,15 @@ class KeeService : AccessibilityService() {
     // ── Self-protection ───────────────────────────────────────────────────────
 
     private fun checkSettings(event: AccessibilityEvent) {
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         if (LockManager.isSettingsBypassActive(this)) return
-        if (awaitingSettingsPassword) return   // password dialog already showing
-        val root = rootInActiveWindow ?: return
-        if (root.findAccessibilityNodeInfosByText("Keel").isNotEmpty()) {
+        if (awaitingSettingsPassword) return
+
+        val keelInEvent = event.text?.any { it.contains("Keel", ignoreCase = true) } == true
+                       || event.contentDescription?.contains("Keel", ignoreCase = true) == true
+        val keelInWindow = rootInActiveWindow?.window?.title?.contains("Keel", ignoreCase = true) == true
+        val keelInTree   = nodeContainsKeel(rootInActiveWindow)
+
+        if (keelInEvent || keelInWindow || keelInTree) {
             awaitingSettingsPassword = true
             startActivity(
                 android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {
@@ -401,5 +404,15 @@ class KeeService : AccessibilityService() {
                 }
             )
         }
+    }
+
+    private fun nodeContainsKeel(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
+        if (node == null) return false
+        if (node.text?.contains("Keel", ignoreCase = true) == true) return true
+        if (node.contentDescription?.contains("Keel", ignoreCase = true) == true) return true
+        for (i in 0 until node.childCount) {
+            if (nodeContainsKeel(node.getChild(i))) return true
+        }
+        return false
     }
 }

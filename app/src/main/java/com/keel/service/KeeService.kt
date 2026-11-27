@@ -390,14 +390,6 @@ class KeeService : AccessibilityService() {
         if (LockManager.isSettingsBypassActive(this)) return
         if (awaitingSettingsPassword) return
 
-        // Only protect accessibility settings — not VPN or other settings pages
-        val className = event.className?.toString() ?: ""
-        val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
-        val isAccessibilityPage = className.contains("accessibility", ignoreCase = true)
-                                || windowTitle.contains("accessibility", ignoreCase = true)
-                                || windowTitle.contains("Accessibility", ignoreCase = true)
-        if (!isAccessibilityPage) return
-
         val keelVisible = event.text?.any { it.contains("Keel", ignoreCase = true) } == true
                        || nodeContainsKeel(rootInActiveWindow)
 

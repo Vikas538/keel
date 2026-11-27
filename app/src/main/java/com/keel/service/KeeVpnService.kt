@@ -26,10 +26,8 @@ class KeeVpnService : VpnService() {
         private val UPSTREAM_PRIMARY  = InetAddress.getByName("1.1.1.3")
         private val UPSTREAM_BACKUP   = InetAddress.getByName("1.0.0.3")
 
-        const val ACTION_START        = "com.keel.vpn.START"
-        const val ACTION_STOP         = "com.keel.vpn.STOP"
-        const val ACTION_PAYMENT_MODE = "com.keel.vpn.PAYMENT_MODE"
-        const val ACTION_NORMAL_MODE  = "com.keel.vpn.NORMAL_MODE"
+        const val ACTION_START = "com.keel.vpn.START"
+        const val ACTION_STOP  = "com.keel.vpn.STOP"
         private const val WATCHDOG_INTERVAL_MS = 45_000L
 
         // DNS-level block when Keel is off
@@ -66,31 +64,21 @@ class KeeVpnService : VpnService() {
     // ── Lifecycle ──────────────────────────────────────────────────────────────
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> { stopVpn(); return START_NOT_STICKY }
-            ACTION_PAYMENT_MODE -> {
-                savePaymentMode(true)
-                executor.execute { paymentMode = true; switchVpnMode() }
-            }
-            ACTION_NORMAL_MODE -> {
-                savePaymentMode(false)
-                executor.execute { paymentMode = false; switchVpnMode() }
-            }
-            else -> {
-                // Watchdog restart after process kill — restore persisted mode
-                paymentMode = loadPaymentMode()
-                startVpn()
-            }
+        if (intent?.action == ACTION_STOP) { stopVpn(); return START_NOT_STICKY }
+
+        // Derive payment mode directly from accessibility service state.
+        // Works on every start: watchdog restart, explicit call from tile or
+        // KeeService, process kill + restart — no SharedPreferences needed.
+        val correct = !isKeeEnabled()
+        when {
+            vpnFd == null          -> { paymentMode = correct; startVpn() }
+            paymentMode != correct -> executor.execute { paymentMode = correct; switchVpnMode() }
+            // already running in correct mode — nothing to do
         }
+
         scheduleWatchdog()
         return START_STICKY
     }
-
-    private fun savePaymentMode(value: Boolean) =
-        getSharedPreferences("keel_vpn", MODE_PRIVATE).edit().putBoolean("pm", value).apply()
-
-    private fun loadPaymentMode() =
-        getSharedPreferences("keel_vpn", MODE_PRIVATE).getBoolean("pm", false)
 
     override fun onDestroy() {
         stopVpn()

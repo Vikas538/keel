@@ -94,9 +94,9 @@ class KeeService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         NsfwClassifier.init(this)
-        // Remove payment-mode IP blocking routes now that monitoring is active again
+        // VPN auto-detects Keel is back on and switches to normal mode
         startService(Intent(this, KeeVpnService::class.java).apply {
-            action = KeeVpnService.ACTION_NORMAL_MODE
+            action = KeeVpnService.ACTION_START
         })
     }
 

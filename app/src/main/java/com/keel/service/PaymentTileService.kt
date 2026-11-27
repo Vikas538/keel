@@ -5,6 +5,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.util.Log
 
 class PaymentTileService : TileService() {
 
@@ -23,12 +24,12 @@ class PaymentTileService : TileService() {
     override fun onClick() {
         val service = KeeService.instance
         if (service != null) {
-            // Switch VPN to payment mode: re-establishes TUN with Twitter/Telegram
-            // IP routes so cached-DNS connections are also dropped.
-            startService(Intent(this, KeeVpnService::class.java).apply {
-                action = KeeVpnService.ACTION_PAYMENT_MODE
-            })
+            Log.i("KeeTile", "Tapped — disableSelf then signal VPN")
             service.disableSelf()
+            // VPN auto-detects Keel is now off and switches to IP-blocking mode
+            startService(Intent(this, KeeVpnService::class.java).apply {
+                action = KeeVpnService.ACTION_START
+            })
             qsTile?.let {
                 it.state    = Tile.STATE_INACTIVE
                 it.subtitle = "Paused – tap to re-enable"

@@ -13,6 +13,9 @@ object LockManager {
     fun setSettingsBypass(ctx: Context) =
         prefs(ctx).edit().putLong("settings_bypass_until", System.currentTimeMillis() + 120_000L).apply()
 
+    fun clearSettingsBypass(ctx: Context) =
+        prefs(ctx).edit().putLong("settings_bypass_until", 0L).apply()
+
     fun isSettingsBypassActive(ctx: Context): Boolean =
         System.currentTimeMillis() < prefs(ctx).getLong("settings_bypass_until", 0L)
 

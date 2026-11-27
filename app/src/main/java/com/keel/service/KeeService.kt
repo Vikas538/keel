@@ -129,6 +129,11 @@ class KeeService : AccessibilityService() {
             if (lastFgPkg in pendingWarns) {
                 pendingWarns.remove(lastFgPkg)?.let { warnHandler.removeCallbacks(it) }
             }
+            // Clear settings bypass the moment user leaves settings entirely
+            if (lastFgPkg in SETTINGS_PKGS && pkg !in SETTINGS_PKGS) {
+                LockManager.clearSettingsBypass(this)
+                settingsDialogShown = false
+            }
             lastFgPkg = pkg
         }
 

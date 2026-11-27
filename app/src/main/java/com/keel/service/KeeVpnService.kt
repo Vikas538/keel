@@ -1,6 +1,7 @@
 package com.keel.service
 
 import com.keel.blocking.BlockingRules
+import com.keel.blocking.LockdownPolicy
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Intent
@@ -57,6 +58,35 @@ class KeeVpnService : VpnService() {
     private val socialIps: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     @Volatile private var routedOff = false
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun statePrefs() = getSharedPreferences("keel_state", MODE_PRIVATE)
+
+    private lateinit var guard: LockdownGuard
+
+    // Runs every second, independent of the accessibility service, so payment mode can't be abused
+    private val guardTick = object : Runnable {
+        override fun run() {
+            try { evaluateLockdown() } catch (e: Exception) { Log.w(TAG, "lockdown tick: ${e.message}") }
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
+
+    private fun evaluateLockdown() {
+        val now = System.currentTimeMillis()
+        val off = !isKeeEnabled()
+        var offAt = statePrefs().getLong("a11y_off_at", 0L)
+        if (off && offAt == 0L) { offAt = now; statePrefs().edit().putLong("a11y_off_at", now).apply() }
+        if (!off && offAt != 0L) { offAt = 0L; statePrefs().edit().remove("a11y_off_at").apply() }
+        val vpnMissing = prepare(this) != null
+        val reason = LockdownPolicy.reason(
+            now = now, a11yOff = off, offSinceMs = offAt, vpnPermissionMissing = vpnMissing,
+            fg = guard.foreground(), launcherPkgs = guard.launcherPkgs,
+            hiddenUntil = guard.hiddenUntil, hiddenAllow = guard.hiddenAllow,
+        )
+        guard.update(reason, vpnMissing)
+    }
+
     private val a11yObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             val off = !isKeeEnabled()
@@ -76,6 +106,8 @@ class KeeVpnService : VpnService() {
             android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
             false, a11yObserver
         )
+        guard = LockdownGuard(this)
+        mainHandler.post(guardTick)
     }
 
     // Called by Android when another VPN takes over (e.g. user's commercial VPN
@@ -105,6 +137,8 @@ class KeeVpnService : VpnService() {
 
     override fun onDestroy() {
         contentResolver.unregisterContentObserver(a11yObserver)
+        mainHandler.removeCallbacks(guardTick)
+        guard.hide()
         stopVpn()
         executor.shutdownNow()
         super.onDestroy()

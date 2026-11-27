@@ -8,6 +8,14 @@ import android.service.quicksettings.TileService
 
 class PaymentTileService : TileService() {
 
+    private fun lockdownReady(): Boolean {
+        val ops = getSystemService(android.app.AppOpsManager::class.java)
+        @Suppress("DEPRECATION")
+        val usage = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+        return usage && Settings.canDrawOverlays(this)
+    }
+
     override fun onStartListening() {
         val tile = qsTile ?: return
         if (KeeService.instance != null) {
@@ -22,6 +30,13 @@ class PaymentTileService : TileService() {
 
     override fun onClick() {
         val service = KeeService.instance
+        if (service != null && !lockdownReady()) {
+            // Without these, payment mode would leave the phone completely unprotected
+            android.widget.Toast.makeText(this,
+                "Keel can't pause until you allow Usage access and Display over other apps",
+                android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         if (service != null) {
             // Disable accessibility so payment apps (Paytm etc.) can take screenshots.
             // VPN keeps running in DNS-only mode so porn sites stay blocked.

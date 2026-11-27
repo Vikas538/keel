@@ -64,10 +64,41 @@ class KeeService : AccessibilityService() {
         instance = this
         NsfwClassifier.init(this)
         ensureVpnRunning()
+        warnHandler.post(setupTick)
+    }
+
+    // ── Permission setup enforcement ─────────────────────────────────────────
+    // The payment-mode lockdown needs these; an accessibility overlay needs no permission, so
+    // this block can't be avoided while Keel is on.
+
+    private val setupGuard by lazy {
+        LockdownGuard(this, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val ops = getSystemService(android.app.AppOpsManager::class.java)
+        @Suppress("DEPRECATION")
+        return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun missingSetup() = !hasUsageAccess() || !android.provider.Settings.canDrawOverlays(this)
+
+    private val setupTick = object : Runnable {
+        override fun run() {
+            try {
+                val needUsage = !hasUsageAccess()
+                val needOverlay = !android.provider.Settings.canDrawOverlays(this@KeeService)
+                if (!needUsage && !needOverlay) setupGuard.hide()
+                else if (!setupGuard.isHidden()) setupGuard.showSetup(needUsage, needOverlay)
+            } catch (e: Exception) { Log.w(TAG, "setup tick: ${e.message}") }
+            warnHandler.postDelayed(this, 1_000L)
+        }
     }
 
     override fun onDestroy() {
         warnHandler.removeCallbacksAndMessages(null)
+        setupGuard.hide()
         super.onDestroy()
         instance = null
     }
@@ -334,6 +365,18 @@ class KeeService : AccessibilityService() {
         // ("allow Keel to set up a VPN") lives in the same package — don't block re-granting it.
         val isAccessibilityPage = className.contains("accessibility", ignoreCase = true) ||
             windowTitle.contains("accessibility", ignoreCase = true)
+
+        // While the lockdown permissions are missing, let only their grant pages through
+        if (missingSetup()) {
+            val root = rootInActiveWindow
+            val isGrantPage = windowTitle.contains("Usage access", true) ||
+                windowTitle.contains("Display over other apps", true) ||
+                root?.findAccessibilityNodeInfosByText("Permit usage access")?.isNotEmpty() == true ||
+                (root?.findAccessibilityNodeInfosByText("Display over other apps")?.isNotEmpty() == true &&
+                 root.findAccessibilityNodeInfosByText("Uninstall").isNullOrEmpty() &&
+                 root.findAccessibilityNodeInfosByText("Force stop").isNullOrEmpty())
+            if (isGrantPage) { Log.d(TAG, "setup grant page allowed"); return }
+        }
         if (!isAccessibilityPage && android.net.VpnService.prepare(this) != null) {
             Log.d(TAG, "VPN permission missing — allowing VPN pages/consent dialog")
             return

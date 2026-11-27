@@ -20,6 +20,9 @@ import java.util.concurrent.Executors
 class KeeVpnService : VpnService() {
 
     companion object {
+        /** true only while Keel owns the active VPN interface */
+        @Volatile var vpnControlled = false
+
         private const val TAG         = "KeeVpn"
         private const val VPN_ADDR    = "10.111.111.1"
         private const val FAKE_DNS    = "10.111.111.2"
@@ -68,6 +71,7 @@ class KeeVpnService : VpnService() {
     // auto-reconnects). We immediately re-establish so Keel stays in control.
     override fun onRevoke() {
         Log.w(TAG, "VPN revoked by another app — reclaiming")
+        vpnControlled = false
         vpnFd = null
         running = false
         Thread.sleep(300L)
@@ -161,12 +165,14 @@ class KeeVpnService : VpnService() {
         vpnFd = builder.establish()
             ?: run { Log.e(TAG, "establish() returned null"); return }
 
+        vpnControlled = true
         running = true
         Thread(::dnsLoop, "keel-dns").start()
         Log.i(TAG, "VPN started paymentMode=$paymentMode")
     }
 
     private fun stopVpn() {
+        vpnControlled = false
         cancelWatchdog()
         running = false
         try { vpnFd?.close() } catch (_: Exception) {}

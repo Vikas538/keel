@@ -129,6 +129,11 @@ class KeeService : AccessibilityService() {
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
             performBlock(); return
         }
+        // External VPN took over — Keel's DNS/traffic blocking is inactive.
+        // Close all monitored apps immediately so nothing slips through.
+        if (!KeeVpnService.vpnControlled && pkg in MONITORED_PKGS) {
+            performBlock(); return
+        }
         if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
         when (pkg) {
             PKG_BRAVE, PKG_CHROME -> checkBrave(event, pkg)

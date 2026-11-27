@@ -18,6 +18,14 @@ import com.keel.lock.LockManager
 class KeeService : AccessibilityService() {
 
     companion object {
+        private val PAYMENT_PKGS = setOf(
+            "net.one97.paytm",
+            "com.phonepe.app",
+            "in.org.npci.upiapp",
+            "com.google.android.apps.nbu.paisa.user",
+            "com.dreamplug.androidapp",
+        )
+
         private val BLOCKED_DOMAINS = setOf(
             "pornhub.com", "xvideos.com", "xnxx.com", "redtube.com",
             "youporn.com", "tube8.com", "spankbang.com", "xhamster.com",
@@ -82,6 +90,11 @@ class KeeService : AccessibilityService() {
         )
 
         var instance: KeeService? = null
+
+        fun isRestrictedMode(ctx: android.content.Context) =
+            ctx.getSharedPreferences("keel_state", MODE_PRIVATE).getBoolean("restricted", false)
+        fun setRestrictedMode(ctx: android.content.Context, v: Boolean) =
+            ctx.getSharedPreferences("keel_state", MODE_PRIVATE).edit().putBoolean("restricted", v).apply()
     }
 
     private var lastBlockMs = 0L
@@ -94,8 +107,8 @@ class KeeService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        setRestrictedMode(this, false)   // re-enabling Keel clears restricted mode
         NsfwClassifier.init(this)
-        // VPN auto-detects Keel is back on and switches to normal mode
         startService(Intent(this, KeeVpnService::class.java).apply {
             action = KeeVpnService.ACTION_START
         })
@@ -130,10 +143,19 @@ class KeeService : AccessibilityService() {
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
             performBlock(); return
         }
-        // If an external VPN is running (not Keel's), close monitored apps immediately.
-        if (isExternalVpnActive() && pkg in MONITORED_PKGS) {
-            performBlock(); return
+
+        // Restricted mode: tile was tapped. Block everything monitored;
+        // when user opens a payment app, disable self so it can take screenshots.
+        if (isRestrictedMode(this)) {
+            if (pkg in MONITORED_PKGS || isExternalVpnActive() && pkg in MONITORED_PKGS) {
+                performBlock(); return
+            }
+            if (pkg in PAYMENT_PKGS) {
+                disableSelf()  // payment app opened — let it take screenshots
+                return
+            }
         }
+
         if (pkg in SETTINGS_PKGS) { checkSettings(event); return }
         when (pkg) {
             PKG_BRAVE, PKG_CHROME -> checkBrave(event, pkg)

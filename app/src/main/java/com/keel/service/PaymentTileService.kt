@@ -5,18 +5,24 @@ import android.content.Intent
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.util.Log
 
 class PaymentTileService : TileService() {
 
     override fun onStartListening() {
         val tile = qsTile ?: return
-        if (KeeService.instance != null) {
-            tile.state    = Tile.STATE_ACTIVE
-            tile.subtitle = "On – tap to pause"
-        } else {
-            tile.state    = Tile.STATE_INACTIVE
-            tile.subtitle = "Paused – tap to re-enable"
+        when {
+            KeeService.instance == null -> {
+                tile.state    = Tile.STATE_INACTIVE
+                tile.subtitle = "Off – tap to re-enable"
+            }
+            KeeService.isRestrictedMode(this) -> {
+                tile.state    = Tile.STATE_INACTIVE
+                tile.subtitle = "Restricted – tap to resume"
+            }
+            else -> {
+                tile.state    = Tile.STATE_ACTIVE
+                tile.subtitle = "On – tap to restrict"
+            }
         }
         tile.updateTile()
     }
@@ -24,16 +30,23 @@ class PaymentTileService : TileService() {
     override fun onClick() {
         val service = KeeService.instance
         if (service != null) {
-            Log.i("KeeTile", "Tapped — disableSelf then signal VPN")
-            service.disableSelf()
-            // VPN auto-detects Keel is now off and switches to IP-blocking mode
-            startService(Intent(this, KeeVpnService::class.java).apply {
-                action = KeeVpnService.ACTION_START
-            })
-            qsTile?.let {
-                it.state    = Tile.STATE_INACTIVE
-                it.subtitle = "Paused – tap to re-enable"
-                it.updateTile()
+            if (KeeService.isRestrictedMode(this)) {
+                // Exit restricted mode — back to normal monitoring
+                KeeService.setRestrictedMode(this, false)
+                qsTile?.let {
+                    it.state    = Tile.STATE_ACTIVE
+                    it.subtitle = "On – tap to restrict"
+                    it.updateTile()
+                }
+            } else {
+                // Enter restricted mode — accessibility stays on and blocks
+                // monitored apps; disableSelf() fires only when a payment app opens
+                KeeService.setRestrictedMode(this, true)
+                qsTile?.let {
+                    it.state    = Tile.STATE_INACTIVE
+                    it.subtitle = "Restricted – tap to resume"
+                    it.updateTile()
+                }
             }
         } else {
             val pi = PendingIntent.getActivity(

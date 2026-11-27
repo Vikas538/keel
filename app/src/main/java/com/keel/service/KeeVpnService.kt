@@ -1,5 +1,6 @@
 package com.keel.service
 
+import com.keel.blocking.BlockingRules
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Intent
@@ -36,18 +37,46 @@ class KeeVpnService : VpnService() {
         const val ACTION_STOP  = "com.keel.vpn.STOP"
         private const val WATCHDOG_INTERVAL_MS = 45_000L
 
-        // DNS-level block when Keel is off
-        val BLOCKED_WHEN_DISABLED = setOf(
-            "twitter.com", "x.com", "t.co", "twimg.com", "abs.twimg.com",
-            "reddit.com", "redd.it", "redditmedia.com", "redditstatic.com", "reddit.map.fastly.net",
-            "telegram.org", "t.me", "telegram.me", "telegra.ph",
+        private const val IP_PREFS   = "keel_social_ips"
+        private const val MAX_SOCIAL_IPS = 300
+        private val SEED_HOSTS = listOf(
+            "x.com", "api.x.com", "twitter.com", "api.twitter.com", "mobile.x.com",
+            "pbs.twimg.com", "video.twimg.com", "abs.twimg.com", "t.co",
+            "reddit.com", "www.reddit.com", "gql.reddit.com", "gql-fed.reddit.com",
+            "oauth.reddit.com", "i.redd.it", "v.redd.it", "preview.redd.it",
+            "external-preview.redd.it", "styles.redditmedia.com",
+            "telegram.org", "web.telegram.org", "t.me",
         )
-
     }
 
     private var vpnFd: ParcelFileDescriptor? = null
     @Volatile private var running = false
     private val executor = Executors.newCachedThreadPool()
+
+    // IPv4s that social domains resolved to; routed into the TUN and RST'd while accessibility is off
+    private val socialIps: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    @Volatile private var routedOff = false
+
+    private val a11yObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            val off = !isKeeEnabled()
+            if (off == routedOff || vpnFd == null) return
+            executor.execute {
+                if (off) seedSocialIps()
+                Log.i(TAG, "accessibility ${if (off) "OFF — cutting social connections" else "ON — normal routing"}")
+                switchVpnMode()
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        getSharedPreferences(IP_PREFS, MODE_PRIVATE).getStringSet("ips", null)?.let { socialIps.addAll(it) }
+        contentResolver.registerContentObserver(
+            android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+            false, a11yObserver
+        )
+    }
 
     // Called by Android when another VPN takes over (e.g. user's commercial VPN
     // auto-reconnects). We immediately re-establish so Keel stays in control.
@@ -57,7 +86,9 @@ class KeeVpnService : VpnService() {
         vpnFd = null
         running = false
         Thread {
-            Thread.sleep(500L)
+            Thread.sleep(300L)
+            // If permission was revoked (not just disconnected), startVpn() will
+            // launch MainActivity to re-request it. Either way, VPN comes back.
             startVpn()
             scheduleWatchdog()
         }.start()
@@ -73,6 +104,7 @@ class KeeVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        contentResolver.unregisterContentObserver(a11yObserver)
         stopVpn()
         executor.shutdownNow()
         super.onDestroy()
@@ -112,6 +144,16 @@ class KeeVpnService : VpnService() {
 
     private fun startVpn() {
         if (vpnFd != null) return
+        // If VPN permission hasn't been granted yet, open MainActivity to show the dialog
+        val permIntent = prepare(this)
+        if (permIntent != null) {
+            Log.w(TAG, "VPN permission not granted — launching MainActivity")
+            startActivity(Intent(this, com.keel.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            })
+            return
+        }
+
         val builder = Builder()
             .setSession("Keel")
             .addAddress(VPN_ADDR, 32)
@@ -120,13 +162,39 @@ class KeeVpnService : VpnService() {
 
         builder.addRoute(FAKE_DNS, 32)
 
+        // Route known DoH servers through the TUN so their HTTPS traffic is dropped.
+        // Apps that use DNS-over-HTTPS (Reddit, Twitter, Chrome) will time out on DoH
+        // and fall back to the system resolver (our proxy on 10.111.111.2).
+        val dohIps = listOf(
+            "1.1.1.1", "1.0.0.1",         // Cloudflare
+            "8.8.8.8", "8.8.4.4",         // Google
+            "9.9.9.9", "149.112.112.112",  // Quad9
+        )
+        dohIps.forEach { builder.addRoute(it, 32) }
+
+        routedOff = !isKeeEnabled()
+        if (routedOff) {
+            var n = 0
+            for (ip in socialIps) {
+                if (ip in dohIps) continue
+                try { builder.addRoute(ip, 32); n++ } catch (_: Exception) {}
+            }
+            Log.i(TAG, "routing $n social IPs into TUN")
+        }
+
         vpnFd = builder.establish()
-            ?: run { Log.e(TAG, "establish() returned null"); return }
+            ?: run { Log.e(TAG, "establish() returned null even after prepare — retrying in 2 s")
+                     Handler(Looper.getMainLooper()).postDelayed({ startVpn() }, 2_000L); return }
 
         vpnControlled = true
         running = true
         Thread(::dnsLoop, "keel-dns").start()
         Log.i(TAG, "VPN started")
+        if (routedOff) executor.execute {
+            val before = socialIps.size
+            seedSocialIps()
+            if (socialIps.size > before && routedOff) switchVpnMode()
+        }
     }
 
     private fun stopVpn() {
@@ -154,7 +222,11 @@ class KeeVpnService : VpnService() {
             val n = try { inp.read(buf) } catch (_: Exception) { break }
             if (n < 28) continue
 
-            if (!isUdpDnsPacket(buf, n)) continue   // drop — includes Twitter/Telegram TCP in payment mode
+            if (routedOff && isTcpV4(buf, n)) {
+                buildTcpRst(buf)?.let { rst -> synchronized(out) { try { out.write(rst) } catch (_: Exception) {} } }
+                continue
+            }
+            if (!isUdpDnsPacket(buf, n)) continue
 
             val ipHdrLen = (buf[0].toInt() and 0x0F) * 4
             val srcPort  = u16(buf, ipHdrLen)
@@ -182,12 +254,22 @@ class KeeVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {
+        val host = extractHostname(query)
+        // Always block known porn domains at DNS level regardless of accessibility state
+        if (host != null && BlockingRules.isDomainAlwaysBlocked(host)) {
+            return buildNxDomain(query)
+        }
         if (!isKeeEnabled()) {
-            val host = extractHostname(query)
-            if (host != null && BLOCKED_WHEN_DISABLED.any { host == it || host.endsWith(".$it") }) {
+            if (host != null && BlockingRules.isBlockedWhenDisabled(host)) {
                 return buildNxDomain(query)
             }
         }
+        val resp = queryUpstream(query)
+        if (resp != null && host != null && BlockingRules.isBlockedWhenDisabled(host)) recordAnswerIps(resp)
+        return resp
+    }
+
+    private fun queryUpstream(query: ByteArray): ByteArray? {
         for (upstream in listOf(UPSTREAM_PRIMARY, UPSTREAM_BACKUP)) {
             try {
                 val sock = DatagramSocket()
@@ -204,6 +286,84 @@ class KeeVpnService : VpnService() {
         return null
     }
 
+    // ── Social IP tracking (cuts already-open connections when accessibility goes off) ──
+
+    private fun seedSocialIps() {
+        for (h in SEED_HOSTS) {
+            val q = ByteBuffer.allocate(512)
+            q.putShort((h.hashCode() and 0xFFFF).toShort()); q.putShort(0x0100); q.putShort(1)
+            q.putShort(0); q.putShort(0); q.putShort(0)
+            h.split(".").forEach { q.put(it.length.toByte()); q.put(it.toByteArray(Charsets.US_ASCII)) }
+            q.put(0); q.putShort(1); q.putShort(1)
+            queryUpstream(q.array().copyOf(q.position()))?.let { recordAnswerIps(it) }
+        }
+    }
+
+    private fun recordAnswerIps(resp: ByteArray) {
+        try {
+            val qd = u16(resp, 4); val an = u16(resp, 6)
+            var pos = 12
+            repeat(qd) { pos = skipName(resp, pos) + 4 }
+            var changed = false
+            repeat(an) {
+                pos = skipName(resp, pos)
+                val type = u16(resp, pos); val rdLen = u16(resp, pos + 8); pos += 10
+                if (type == 1 && rdLen == 4 && socialIps.size < MAX_SOCIAL_IPS) {
+                    val ip = (0..3).joinToString(".") { (resp[pos + it].toInt() and 0xFF).toString() }
+                    if (socialIps.add(ip)) changed = true
+                }
+                pos += rdLen
+            }
+            if (changed) getSharedPreferences(IP_PREFS, MODE_PRIVATE).edit()
+                .putStringSet("ips", HashSet(socialIps)).apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun skipName(b: ByteArray, start: Int): Int {
+        var p = start
+        while (true) {
+            val l = b[p].toInt() and 0xFF
+            if (l == 0) return p + 1
+            if (l and 0xC0 == 0xC0) return p + 2
+            p += l + 1
+        }
+    }
+
+    private fun isTcpV4(buf: ByteArray, len: Int) =
+        len >= 40 && ((buf[0].toInt() shr 4) and 0xF) == 4 && (buf[9].toInt() and 0xFF) == 6
+
+    // Reply to an app's TCP packet with RST so the connection dies immediately instead of hanging
+    private fun buildTcpRst(buf: ByteArray): ByteArray? {
+        val ihl   = (buf[0].toInt() and 0x0F) * 4
+        val flags = buf[ihl + 13].toInt() and 0xFF
+        if (flags and 0x04 != 0) return null
+        val seq = u32(buf, ihl + 4); val ack = u32(buf, ihl + 8)
+        val dataOff = ((buf[ihl + 12].toInt() shr 4) and 0xF) * 4
+        var segLen = u16(buf, 2) - ihl - dataOff
+        if (flags and 0x02 != 0) segLen++
+        if (flags and 0x01 != 0) segLen++
+
+        val b = ByteBuffer.allocate(40)
+        b.put(0x45.toByte()); b.put(0); b.putShort(40); b.putShort(0); b.putShort(0x4000.toShort())
+        b.put(64); b.put(6); b.putShort(0)
+        b.put(buf, 16, 4); b.put(buf, 12, 4)
+        b.put(buf, ihl + 2, 2); b.put(buf, ihl, 2)
+        b.putInt(if (flags and 0x10 != 0) ack.toInt() else 0)
+        b.putInt((seq + segLen).toInt())
+        b.put((5 shl 4).toByte()); b.put(0x14.toByte())
+        b.putShort(0); b.putShort(0); b.putShort(0)
+        val a = b.array()
+        ByteBuffer.wrap(a).putShort(10, ipChecksum(a, 0, 20).toShort())
+        val ph = ByteArray(32)
+        System.arraycopy(a, 12, ph, 0, 8); ph[9] = 6; ph[11] = 20
+        System.arraycopy(a, 20, ph, 12, 20)
+        ByteBuffer.wrap(a).putShort(36, ipChecksum(ph, 0, ph.size).toShort())
+        return a
+    }
+
+    private fun u32(buf: ByteArray, off: Int): Long =
+        ((u16(buf, off).toLong() shl 16) or u16(buf, off + 2).toLong()) and 0xFFFFFFFFL
+
     private fun isKeeEnabled(): Boolean {
         val services = android.provider.Settings.Secure.getString(
             contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
@@ -211,20 +371,7 @@ class KeeVpnService : VpnService() {
         return services.contains(packageName, ignoreCase = true)
     }
 
-    private fun extractHostname(query: ByteArray): String? {
-        if (query.size < 13) return null
-        val sb = StringBuilder()
-        var pos = 12
-        while (pos < query.size) {
-            val len = query[pos++].toInt() and 0xFF
-            if (len == 0) break
-            if (pos + len > query.size) return null
-            if (sb.isNotEmpty()) sb.append('.')
-            sb.append(String(query, pos, len, Charsets.US_ASCII))
-            pos += len
-        }
-        return sb.toString().lowercase()
-    }
+    private fun extractHostname(query: ByteArray) = BlockingRules.extractHostname(query)
 
     private fun buildNxDomain(query: ByteArray): ByteArray {
         val resp = ByteArray(minOf(query.size, 512))

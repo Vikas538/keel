@@ -12,54 +12,13 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
+import com.keel.blocking.BlockingRules
 import com.keel.classifier.NsfwClassifier
 import com.keel.lock.LockManager
 
 class KeeService : AccessibilityService() {
 
     companion object {
-        private val BLOCKED_DOMAINS = setOf(
-            "pornhub.com", "xvideos.com", "xnxx.com", "redtube.com",
-            "youporn.com", "tube8.com", "spankbang.com", "xhamster.com",
-            "porn.com", "beeg.com", "eporner.com", "drtuber.com",
-            "tnaflix.com", "txxx.com", "hclips.com", "nuvid.com",
-            "hdzog.com", "icporn.com", "slutload.com", "cliphunter.com",
-            "brazzers.com", "bangbros.com", "realitykings.com",
-            "naughtyamerica.com", "mofos.com", "evilangel.com",
-            "devilsfilm.com", "babes.com", "wicked.com",
-            "chaturbate.com", "myfreecams.com", "livejasmin.com",
-            "bongacams.com", "stripchat.com", "cam4.com", "camsoda.com",
-            "onlyfans.com", "fansly.com", "manyvids.com", "clips4sale.com",
-            "nhentai.net", "hentaifoundry.com", "rule34.xxx",
-            "gelbooru.com", "e621.net", "e-hentai.org", "exhentai.org",
-            "literotica.com", "qorno.com", "pornone.com",
-            "pornpics.com", "pornmd.com", "porn300.com",
-            "hellporno.com", "sunporno.com", "bigfuck.tv",
-            ".xxx", ".porn", ".adult", ".sex",
-        )
-
-        private val BLOCKED_DOMAIN_KEYWORDS = setOf(
-            "porn", "xvideo", "hentai", "erotic", "nsfw",
-            "xcafe", "xporn", "xxxx", "cumshot",
-        )
-
-        private val BLOCKED_REDDIT_PATHS = setOf(
-            "/r/nsfw", "/r/gonewild", "/r/realgirls", "/r/amateur",
-            "/r/holdthemoan", "/r/cumsluts", "/r/boobs", "/r/tits",
-            "/r/pussy", "/r/ass", "/r/sex", "/r/nsfw2", "/r/nsfwhardcore",
-            "/r/pornhub", "/r/xvideos", "/r/celebnsfw", "/r/nudes",
-            "/r/jerkofftocelebs", "/r/rateme", "/r/18_",
-        )
-
-        private val PRIVATE_TITLE_SIGNALS = setOf(
-            "new private tab", "new incognito tab",
-            "private tab", "incognito tab",
-        )
-
-        private val PRIVATE_SPLASH_SIGNALS = setOf(
-            "you've gone private", "you've gone incognito",
-            "you have gone private", "browsing privately",
-        )
 
         private const val PKG_BRAVE    = "com.brave.browser"
         private const val PKG_CHROME   = "com.android.chrome"
@@ -68,7 +27,7 @@ class KeeService : AccessibilityService() {
         private const val PKG_TELEGRAM = "org.telegram.messenger"
 
         private const val COOLDOWN_MS  = 2_000L
-        private const val WARN_GRACE_MS = 60_000L
+        private const val WARN_GRACE_MS = 10_000L   // 10 s to close the app before hard block
         private const val TAG = "KeeService"
 
         private val MONITORED_PKGS = setOf(
@@ -79,18 +38,20 @@ class KeeService : AccessibilityService() {
             "com.android.settings",
             "com.coloros.settings",
             "com.oppo.settings",
+            "com.oplus.wirelesssettings",   // ColorOS hosts VPN settings here
         )
 
         var instance: KeeService? = null
 
-        fun onSettingsUnlocked() { instance?.settingsDialogShown = false }
-        fun onSettingsDenied() {
-            instance?.settingsDialogShown = false
-        }
+        fun onSettingsUnlocked() { instance?.settingsDialogShownAt = 0L }
+        fun onSettingsDenied() { instance?.settingsDialogShownAt = 0L }
     }
 
-    @Volatile private var settingsDialogShown = false
+    // Timestamp, not a flag: launcher events never reach us (packageNames whitelist),
+    // so a "left settings" reset can't be relied on — a boolean got stuck true forever.
+    @Volatile private var settingsDialogShownAt = 0L
     private var lastBlockMs = 0L
+    private var lastSettingsCheckMs = 0L
     private var lastTwitterScanMs = 0L
     private var lastRedditScanMs = 0L
     private var lastVpnCheckMs = 0L
@@ -99,11 +60,10 @@ class KeeService : AccessibilityService() {
     private val pendingWarns = mutableMapOf<String, Runnable>()
 
     override fun onServiceConnected() {
+        Log.i(TAG, "onServiceConnected")
         instance = this
         NsfwClassifier.init(this)
-        startService(Intent(this, KeeVpnService::class.java).apply {
-            action = KeeVpnService.ACTION_START
-        })
+        ensureVpnRunning()
     }
 
     override fun onDestroy() {
@@ -132,22 +92,30 @@ class KeeService : AccessibilityService() {
             // Clear settings bypass the moment user leaves settings entirely
             if (lastFgPkg in SETTINGS_PKGS && pkg !in SETTINGS_PKGS) {
                 LockManager.clearSettingsBypass(this)
-                settingsDialogShown = false
+                settingsDialogShownAt = 0L
             }
             lastFgPkg = pkg
         }
 
         if (pkg in MONITORED_PKGS && LockManager.isAppLocked(this, pkg)) {
+            Log.d(TAG, "locked app in foreground: $pkg ev=${event.eventType}")
             performBlock(); return
+        }
+        if (pkg in MONITORED_PKGS && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            Log.d(TAG, "monitored window: $pkg cls=${event.className}")
         }
 
         if (pkg in SETTINGS_PKGS) {
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 checkSettings(event)
-            } else if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
-                       !LockManager.isSettingsBypassActive(this)) {
-                // User tapped something in settings while not unlocked — press HOME immediately
-                performGlobalAction(GLOBAL_ACTION_HOME)
+            } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                // Fragment navigation inside Settings (e.g. VPN sub-page) doesn't fire
+                // STATE_CHANGED — catch it here by re-checking when the title changes.
+                val now2 = System.currentTimeMillis()
+                if (now2 - lastSettingsCheckMs > 400L) {
+                    lastSettingsCheckMs = now2
+                    checkSettings(event)
+                }
             }
             return
         }
@@ -168,7 +136,7 @@ class KeeService : AccessibilityService() {
         }
         checkBrowserUrl(pkg)
         val evText = event.text?.joinToString("|")?.lowercase() ?: ""
-        if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) {
+        if (evText.isNotBlank() && BlockingRules.containsNsfwSearchKeyword(evText)) {
             warnOrBlock(pkg)
         }
     }
@@ -176,12 +144,12 @@ class KeeService : AccessibilityService() {
     private fun isPrivateWindow(pkg: String = PKG_BRAVE): Boolean {
         windows?.forEach { win ->
             val title = win.title?.toString() ?: ""
-            if (PRIVATE_TITLE_SIGNALS.any { title.lowercase().contains(it) }) return true
+            if (BlockingRules.isPrivateBrowsingTitle(title)) return true
         }
         val root = rootInActiveWindow ?: return false
         val sourceTitle = root.window?.title?.toString() ?: ""
-        if (PRIVATE_TITLE_SIGNALS.any { sourceTitle.lowercase().contains(it) }) return true
-        for (signal in PRIVATE_SPLASH_SIGNALS) {
+        if (BlockingRules.isPrivateBrowsingTitle(sourceTitle)) return true
+        for (signal in BlockingRules.PRIVATE_SPLASH_SIGNALS) {
             if (root.findAccessibilityNodeInfosByText(signal).isNotEmpty()) return true
         }
         val badgeIds = listOf(
@@ -199,35 +167,7 @@ class KeeService : AccessibilityService() {
         if (isBlockedUrl(url)) warnOrBlock(pkg)
     }
 
-    private fun isBlockedUrl(url: String): Boolean {
-        if (BLOCKED_DOMAINS.any { url.contains(it) }) return true
-        if ("reddit.com" in url && BLOCKED_REDDIT_PATHS.any { url.contains(it) }) return true
-        val domain = url.substringBefore("/").substringBefore("?")
-        if (BLOCKED_DOMAIN_KEYWORDS.any { domain.contains(it) }) return true
-        if ("reddit.com" in url && ("search" in url || "/r/" in url)) {
-            val query = url.substringAfter("q=", "").substringBefore("&")
-                .replace("+", " ").replace("%20", " ").lowercase()
-            if (NSFW_SEARCH_KEYWORDS.any { query.contains(it) }) return true
-        }
-        return false
-    }
-
-    // ── NSFW keyword sets ─────────────────────────────────────────────────────
-
-    private val NSFW_DEFINITE_KEYWORDS = setOf(
-        "cumshot", "cum shot", "blowjob", "blow job",
-        "handjob", "hand job", "creampie", "pornstar", "porn star",
-        "masturbat", "jerk off", "jerkoff",
-        "nude pic", "nude video", "nude photo",
-        "naked pic", "naked video", "naked photo",
-        "dripping through my thong",
-        "onlyfans", "fansly",
-        "💦🍆", "🍆💦", "🍑💦", "👅💦", "🍑🍆", "💦💦💦",
-    )
-
-    private val NSFW_SEARCH_KEYWORDS = NSFW_DEFINITE_KEYWORDS + setOf(
-        "pussy", "porn", "xxx", "hentai", "nsfw",
-    )
+    private fun isBlockedUrl(url: String) = BlockingRules.isBlockedUrl(url)
 
     // ── X (Twitter) ───────────────────────────────────────────────────────────
 
@@ -249,28 +189,12 @@ class KeeService : AccessibilityService() {
 
     // ── Reddit ────────────────────────────────────────────────────────────────
 
-    private val BLOCKED_REDDIT_COMMUNITIES = setOf(
-        "gonewild", "nsfw", "realgirls", "cumsluts", "holdthemoan",
-        "celebnsfw", "nudes", "boobs", "jerkofftocelebs", "pornhub",
-        "gooned", "nsfw2", "nsfwhardcore", "pornvids", "sex",
-        "pussy", "ass", "tits", "naked", "onlyfans", "lewd",
-        "hentai", "rule34", "ecchi", "erotica", "adult",
-    )
-
     private fun checkReddit(event: AccessibilityEvent) {
         val evText = event.text?.joinToString("|")?.lowercase() ?: ""
         val evDesc = event.contentDescription?.toString()?.lowercase() ?: ""
 
-        if (evDesc.equals("nsfw", ignoreCase = true)) { warnOrBlock(PKG_REDDIT); return }
-        if (evDesc.startsWith("r slash ")) {
-            val sub = evDesc.removePrefix("r slash ").trim()
-            if (BLOCKED_REDDIT_COMMUNITIES.any { sub.contains(it) }) { warnOrBlock(PKG_REDDIT); return }
-        }
-        if (evDesc.startsWith("post title,")) {
-            val title = evDesc.substringAfter(",")
-            if (NSFW_DEFINITE_KEYWORDS.any { title.contains(it) }) { warnOrBlock(PKG_REDDIT); return }
-        }
-        if (evText.isNotBlank() && NSFW_SEARCH_KEYWORDS.any { evText.contains(it) }) { warnOrBlock(PKG_REDDIT); return }
+        if (BlockingRules.isBlockedRedditCommunity(evDesc)) { warnOrBlock(PKG_REDDIT); return }
+        if (evText.isNotBlank() && BlockingRules.containsNsfwSearchKeyword(evText)) { warnOrBlock(PKG_REDDIT); return }
 
         val now = System.currentTimeMillis()
         if (now - lastRedditScanMs < 800L) return
@@ -280,19 +204,43 @@ class KeeService : AccessibilityService() {
                 val bmp = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, null)
                     ?.copy(Bitmap.Config.ARGB_8888, false)
                 result.hardwareBuffer.close()
-                if (bmp != null && NsfwClassifier.isNsfw(bmp)) warnOrBlock(PKG_REDDIT)
+                if (bmp == null) return
+                // OPPO returns an all-black frame for FLAG_SECURE windows (Reddit incognito)
+                // instead of failing; several in a row means the classifier is blind.
+                redditBlackFrames = if (isBlackFrame(bmp)) redditBlackFrames + 1 else 0
+                val nsfw = redditBlackFrames == 0 && NsfwClassifier.isNsfw(bmp)
+                Log.d(TAG, "reddit screenshot black=$redditBlackFrames nsfw=$nsfw")
+                if (redditBlackFrames >= 3) {
+                    redditBlackFrames = 0
+                    Log.w(TAG, "Reddit secure window (incognito) — blocking")
+                    block(PKG_REDDIT)
+                } else if (nsfw) warnOrBlock(PKG_REDDIT)
             }
-            override fun onFailure(errorCode: Int) {}
+            override fun onFailure(errorCode: Int) {
+                Log.d(TAG, "reddit screenshot failed code=$errorCode")
+                // Reddit incognito sets FLAG_SECURE, which blinds the image classifier — block it outright
+                if (errorCode == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) {
+                    Log.w(TAG, "Reddit secure window (incognito) — blocking")
+                    block(PKG_REDDIT)
+                }
+            }
         })
     }
 
-    // ── Telegram ──────────────────────────────────────────────────────────────
+    private var redditBlackFrames = 0
 
-    private val TELEGRAM_NSFW_KEYWORDS = setOf(
-        "nsfw", "porn", "xxx", "adult", "18+", "onlyfans",
-        "nude", "naked", "sex", "hentai", "lewd", "erotic",
-        "cumshot", "gonewild",
-    )
+    private fun isBlackFrame(bmp: Bitmap): Boolean {
+        // Sample a grid, skipping the top 8% (status bar is drawn even over secure windows)
+        val top = bmp.height * 8 / 100
+        for (yi in 1..12) for (xi in 1..8) {
+            val p = bmp.getPixel(bmp.width * xi / 9, top + (bmp.height - top) * yi / 13)
+            val lum = (((p shr 16) and 0xFF) + ((p shr 8) and 0xFF) + (p and 0xFF)) / 3
+            if (lum > 12) return false
+        }
+        return true
+    }
+
+    // ── Telegram ──────────────────────────────────────────────────────────────
 
     private val TELEGRAM_TITLE_VIEW_IDS = listOf(
         "org.telegram.messenger:id/chat_title",
@@ -305,7 +253,8 @@ class KeeService : AccessibilityService() {
         for (id in TELEGRAM_TITLE_VIEW_IDS) {
             val node = root.findAccessibilityNodeInfosByViewId(id).firstOrNull() ?: continue
             val name = node.text?.toString()?.lowercase() ?: ""
-            if (TELEGRAM_NSFW_KEYWORDS.any { name.contains(it) }) { warnOrBlock(PKG_TELEGRAM); return }
+            if (BlockingRules.containsNsfwDefiniteKeyword(name) ||
+                BlockingRules.containsNsfwSearchKeyword(name)) { warnOrBlock(PKG_TELEGRAM); return }
         }
     }
 
@@ -333,6 +282,7 @@ class KeeService : AccessibilityService() {
         val now = System.currentTimeMillis()
         if (now - lastBlockMs < COOLDOWN_MS) return
         lastBlockMs = now
+        Log.w(TAG, "performBlock")
         performGlobalAction(GLOBAL_ACTION_BACK)
         performGlobalAction(GLOBAL_ACTION_BACK)
         startActivity(
@@ -357,11 +307,14 @@ class KeeService : AccessibilityService() {
     // ── VPN watchdog ─────────────────────────────────────────────────────────
 
     private fun ensureVpnRunning() {
-        val cm = getSystemService(ConnectivityManager::class.java)
-        val running = cm.activeNetwork?.let {
-            cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        } == true
-        if (!running) {
+        val cm  = getSystemService(ConnectivityManager::class.java)
+        val net = cm.activeNetwork
+        val keelUp = if (net != null &&
+            cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+            cm.getLinkProperties(net)?.linkAddresses
+                ?.any { it.address.hostAddress == "10.111.111.1" } == true
+        } else false
+        if (!keelUp) {
             startService(Intent(this, KeeVpnService::class.java).apply {
                 action = KeeVpnService.ACTION_START
             })
@@ -372,24 +325,40 @@ class KeeService : AccessibilityService() {
 
     private fun checkSettings(event: AccessibilityEvent) {
         if (LockManager.isSettingsBypassActive(this)) return
-        if (settingsDialogShown) return
 
         val className   = event.className?.toString() ?: ""
         val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
         Log.d(TAG, "checkSettings cls=$className title=$windowTitle")
 
+        // Without VPN permission there's no Keel VPN to protect, and the consent dialog
+        // ("allow Keel to set up a VPN") lives in the same package — don't block re-granting it.
+        val isAccessibilityPage = className.contains("accessibility", ignoreCase = true) ||
+            windowTitle.contains("accessibility", ignoreCase = true)
+        if (!isAccessibilityPage && android.net.VpnService.prepare(this) != null) {
+            Log.d(TAG, "VPN permission missing — allowing VPN pages/consent dialog")
+            return
+        }
+
+        val treeHasVpnText = !className.contains("accessibility", ignoreCase = true) &&
+            !windowTitle.contains("accessibility", ignoreCase = true) &&
+            rootInActiveWindow?.findAccessibilityNodeInfosByText("Keel")?.isNotEmpty() == true
+
         val isProtectedPage =
             className.contains("accessibility", ignoreCase = true) ||
+            className.contains("vpn", ignoreCase = true) ||
             windowTitle.contains("accessibility", ignoreCase = true) ||
             windowTitle.contains("Keel", ignoreCase = true) ||
-            windowTitle.contains("VPN", ignoreCase = true)
+            windowTitle.contains("VPN", ignoreCase = true) ||
+            windowTitle.contains("virtual private", ignoreCase = true) ||
+            treeHasVpnText
 
         Log.d(TAG, "isProtectedPage=$isProtectedPage")
         if (!isProtectedPage) return
 
-        settingsDialogShown = true
-        // Send user to home screen so they can't interact with settings at all
         performGlobalAction(GLOBAL_ACTION_HOME)
+        // Always kick out; only throttle re-launching the password screen
+        if (System.currentTimeMillis() - settingsDialogShownAt < 3_000L) return
+        settingsDialogShownAt = System.currentTimeMillis()
         startActivity(
             android.content.Intent(this, com.keel.ui.UnlockActivity::class.java).apply {
                 putExtra(com.keel.ui.UnlockActivity.EXTRA_MODE, com.keel.ui.UnlockActivity.MODE_SETTINGS_BYPASS)

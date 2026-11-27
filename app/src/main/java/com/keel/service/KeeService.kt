@@ -155,15 +155,16 @@ class KeeService : AccessibilityService() {
             performBlock(); return
         }
 
-        // Restricted mode: tile was tapped. Block everything monitored;
-        // when user opens a payment app, disable self so it can take screenshots.
+        // Payment apps always get disableSelf — they need screenshot capability
+        if (pkg in PAYMENT_PKGS) {
+            disableSelf()
+            return
+        }
+
+        // Restricted mode: tile was tapped. Block everything monitored immediately.
         if (isRestrictedMode(this)) {
             if (pkg in MONITORED_PKGS || isExternalVpnActive() && pkg in MONITORED_PKGS) {
                 performBlock(); return
-            }
-            if (pkg in PAYMENT_PKGS) {
-                disableSelf()  // payment app opened — let it take screenshots
-                return
             }
         }
 

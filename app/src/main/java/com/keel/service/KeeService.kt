@@ -141,9 +141,15 @@ class KeeService : AccessibilityService() {
             performBlock(); return
         }
 
-        if (pkg in SETTINGS_PKGS &&
-            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            checkSettings(event); return
+        if (pkg in SETTINGS_PKGS) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                checkSettings(event)
+            } else if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+                       !LockManager.isSettingsBypassActive(this)) {
+                // User tapped something in settings while not unlocked — press HOME immediately
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            return
         }
 
         when (pkg) {

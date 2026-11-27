@@ -15,6 +15,13 @@ class UnlockActivity : Activity() {
         const val EXTRA_MODE = "mode"
     }
 
+    private var answered = false
+
+    override fun onDestroy() {
+        if (!answered) KeeService.onSettingsDenied()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -35,6 +42,7 @@ class UnlockActivity : Activity() {
             .setTitle(title)
             .setView(input)
             .setPositiveButton("Unlock") { _, _ ->
+                answered = true
                 val correct = LockManager.checkPassword(this, input.text.toString())
                 if (mode == MODE_SETTINGS_BYPASS) {
                     if (correct) {
@@ -54,10 +62,12 @@ class UnlockActivity : Activity() {
                 finish()
             }
             .setNegativeButton("Cancel") { _, _ ->
+                answered = true
                 if (mode == MODE_SETTINGS_BYPASS) KeeService.onSettingsDenied()
                 finish()
             }
             .setOnCancelListener {
+                answered = true
                 if (mode == MODE_SETTINGS_BYPASS) KeeService.onSettingsDenied()
                 finish()
             }

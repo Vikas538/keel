@@ -59,19 +59,20 @@ class LockdownGuard(
     }
 
     /** Payment-mode lockdown screen (VPN service). */
-    fun update(reason: String?, vpnMissing: Boolean) {
+    fun update(reason: String?, vpnMissing: Boolean, a11yOff: Boolean) {
         if (reason == null) { hide(); return }
         val buttons = mutableListOf<Pair<String, () -> Unit>>()
         if (vpnMissing) buttons += "Turn on Keel VPN" to {
             hideFor(30_000L, LockdownPolicy.VPN_CONSENT_PKGS)
             launch(Intent(ctx, com.keel.MainActivity::class.java))
         }
-        buttons += "Turn on protection" to {
+        // With accessibility already on, the accessibility page is password-protected — don't offer it
+        if (a11yOff) buttons += "Turn on protection" to {
             hideFor(30_000L, setOf("com.android.settings"))
             launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         buttons += callButton()
-        show("lock:$reason:$vpnMissing", "Keel is paused", reason, buttons)
+        show("lock:$reason:$vpnMissing:$a11yOff", "Keel is paused", reason, buttons)
     }
 
     /** Setup screen (KeeService): can't be dismissed until both permissions are granted. */

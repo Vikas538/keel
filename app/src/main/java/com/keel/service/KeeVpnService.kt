@@ -28,6 +28,7 @@ class KeeVpnService : VpnService() {
         private const val TAG         = "KeeVpn"
         private const val VPN_ADDR    = "10.111.111.1"
         private const val FAKE_DNS    = "10.111.111.2"
+        private const val VPN_ADDR6   = "fd11:111:111::1"
         private const val DNS_PORT    = 53
         private const val MTU         = 32767
 
@@ -37,6 +38,8 @@ class KeeVpnService : VpnService() {
         const val ACTION_START = "com.keel.vpn.START"
         const val ACTION_STOP  = "com.keel.vpn.STOP"
         private const val WATCHDOG_INTERVAL_MS = 45_000L
+        private const val FGS_CHANNEL = "keel_fgs"
+        private const val FGS_ID = 7
 
         private const val IP_PREFS   = "keel_social_ips"
         private const val MAX_SOCIAL_IPS = 300
@@ -63,6 +66,7 @@ class KeeVpnService : VpnService() {
     private fun statePrefs() = getSharedPreferences("keel_state", MODE_PRIVATE)
 
     private lateinit var guard: LockdownGuard
+    @Volatile private var lastConsentNudgeMs = 0L
 
     // Runs every second, independent of the accessibility service, so payment mode can't be abused
     private val guardTick = object : Runnable {
@@ -84,17 +88,20 @@ class KeeVpnService : VpnService() {
             fg = guard.foreground(), launcherPkgs = guard.launcherPkgs,
             hiddenUntil = guard.hiddenUntil, hiddenAllow = guard.hiddenAllow,
         )
-        guard.update(reason, vpnMissing)
+        guard.update(reason, vpnMissing, a11yOff = off)
     }
 
     private val a11yObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             val off = !isKeeEnabled()
-            if (off == routedOff || vpnFd == null) return
+            if (off) goForeground()
             executor.execute {
-                if (off) seedSocialIps()
-                Log.i(TAG, "accessibility ${if (off) "OFF — cutting social connections" else "ON — normal routing"}")
-                switchVpnMode()
+                if (off) {
+                    if (vpnFd != null) closeTunnel()
+                } else if (vpnFd == null) {
+                    Log.i(TAG, "accessibility ON — reopening VPN tunnel")
+                    startVpn()
+                }
             }
         }
     }
@@ -130,6 +137,7 @@ class KeeVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopVpn(); return START_NOT_STICKY }
+        goForeground()
         if (vpnFd == null) startVpn()
         scheduleWatchdog()
         return START_STICKY
@@ -146,12 +154,32 @@ class KeeVpnService : VpnService() {
 
     // ── Mode switch ────────────────────────────────────────────────────────────
 
-    private fun switchVpnMode() {
+    // Payment mode: drop the tunnel entirely so calls/DNS go direct. The service itself
+    // stays alive (foreground) so the lockdown tick keeps running.
+    private fun closeTunnel() {
         running = false
+        vpnControlled = false
         try { vpnFd?.close() } catch (_: Exception) {}
         vpnFd = null
-        Thread.sleep(80L)   // let dnsLoop's blocked read() unblock via IOException
-        startVpn()
+        Log.i(TAG, "accessibility OFF — payment mode, VPN tunnel closed")
+    }
+
+    private fun goForeground() {
+        try {
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            nm.createNotificationChannel(android.app.NotificationChannel(
+                FGS_CHANNEL, "Keel protection", android.app.NotificationManager.IMPORTANCE_MIN))
+            val n = android.app.Notification.Builder(this, FGS_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentTitle("Keel is protecting this phone")
+                .setOngoing(true)
+                .build()
+            if (android.os.Build.VERSION.SDK_INT >= 34)
+                startForeground(FGS_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else startForeground(FGS_ID, n)
+        } catch (e: Exception) {
+            Log.w(TAG, "startForeground failed: ${e.message}")
+        }
     }
 
     // ── Self-watchdog ──────────────────────────────────────────────────────────
@@ -181,12 +209,20 @@ class KeeVpnService : VpnService() {
         // If VPN permission hasn't been granted yet, open MainActivity to show the dialog
         val permIntent = prepare(this)
         if (permIntent != null) {
-            Log.w(TAG, "VPN permission not granted — launching MainActivity")
-            startActivity(Intent(this, com.keel.MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            })
+            // Relaunching MainActivity while the consent dialog is open dismisses the dialog,
+            // so only nudge once a minute
+            val now = System.currentTimeMillis()
+            if (now - lastConsentNudgeMs > 60_000L) {
+                lastConsentNudgeMs = now
+                Log.w(TAG, "VPN permission not granted — launching MainActivity")
+                startActivity(Intent(this, com.keel.MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                })
+            }
             return
         }
+        // Payment mode (accessibility off): no tunnel at all, so phone calls work normally
+        if (!isKeeEnabled()) { Log.i(TAG, "payment mode — VPN tunnel stays closed"); return }
 
         val builder = Builder()
             .setSession("Keel")
@@ -206,15 +242,17 @@ class KeeVpnService : VpnService() {
         )
         dohIps.forEach { builder.addRoute(it, 32) }
 
-        routedOff = !isKeeEnabled()
-        if (routedOff) {
-            var n = 0
-            for (ip in socialIps) {
-                if (ip in dohIps) continue
-                try { builder.addRoute(ip, 32); n++ } catch (_: Exception) {}
-            }
-            Log.i(TAG, "routing $n social IPs into TUN")
-        }
+        // Without an IPv6 address Android blocks ALL IPv6 on the phone while the VPN is up
+        // (broke WhatsApp calls). Give the TUN one so IPv6 bypasses it, except DoH servers.
+        builder.addAddress(VPN_ADDR6, 128)
+        val dohIps6 = listOf(
+            "2606:4700:4700::1111", "2606:4700:4700::1001",   // Cloudflare
+            "2001:4860:4860::8888", "2001:4860:4860::8844",   // Google
+            "2620:fe::fe", "2620:fe::9",                       // Quad9
+        )
+        dohIps6.forEach { builder.addRoute(it, 128) }
+
+        routedOff = false
 
         vpnFd = builder.establish()
             ?: run { Log.e(TAG, "establish() returned null even after prepare — retrying in 2 s")
@@ -224,11 +262,6 @@ class KeeVpnService : VpnService() {
         running = true
         Thread(::dnsLoop, "keel-dns").start()
         Log.i(TAG, "VPN started")
-        if (routedOff) executor.execute {
-            val before = socialIps.size
-            seedSocialIps()
-            if (socialIps.size > before && routedOff) switchVpnMode()
-        }
     }
 
     private fun stopVpn() {
@@ -323,12 +356,12 @@ class KeeVpnService : VpnService() {
     // ── Social IP tracking (cuts already-open connections when accessibility goes off) ──
 
     private fun seedSocialIps() {
-        for (h in SEED_HOSTS) {
+        for (h in SEED_HOSTS) for (qType in listOf(1, 28)) {   // A and AAAA
             val q = ByteBuffer.allocate(512)
-            q.putShort((h.hashCode() and 0xFFFF).toShort()); q.putShort(0x0100); q.putShort(1)
+            q.putShort(((h.hashCode() + qType) and 0xFFFF).toShort()); q.putShort(0x0100); q.putShort(1)
             q.putShort(0); q.putShort(0); q.putShort(0)
             h.split(".").forEach { q.put(it.length.toByte()); q.put(it.toByteArray(Charsets.US_ASCII)) }
-            q.put(0); q.putShort(1); q.putShort(1)
+            q.put(0); q.putShort(qType.toShort()); q.putShort(1)
             queryUpstream(q.array().copyOf(q.position()))?.let { recordAnswerIps(it) }
         }
     }
@@ -345,6 +378,9 @@ class KeeVpnService : VpnService() {
                 if (type == 1 && rdLen == 4 && socialIps.size < MAX_SOCIAL_IPS) {
                     val ip = (0..3).joinToString(".") { (resp[pos + it].toInt() and 0xFF).toString() }
                     if (socialIps.add(ip)) changed = true
+                } else if (type == 28 && rdLen == 16 && socialIps.size < MAX_SOCIAL_IPS) {
+                    val ip = InetAddress.getByAddress(resp.copyOfRange(pos, pos + 16)).hostAddress
+                    if (ip != null && socialIps.add(ip)) changed = true
                 }
                 pos += rdLen
             }

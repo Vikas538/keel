@@ -243,8 +243,8 @@ class MainActivity : AppCompatActivity() {
     private fun startPaymentMode() {
         val input = EditText(this).apply {
             hint = "Password"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
-                        android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setPadding(48, 32, 48, 32)
         }
         AlertDialog.Builder(this)

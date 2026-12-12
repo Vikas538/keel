@@ -69,6 +69,8 @@ class KeeVpnService : VpnService() {
     @Volatile private var lastConsentNudgeMs = 0L
     private var lastLockdownSig = ""
     private var gateBannerAt = 0L
+    private var removalSeenAt = 0L
+    private var lastLockMs = 0L
 
     // Runs every second, independent of the accessibility service, so payment mode can't be abused
     private val guardTick = object : Runnable {
@@ -101,23 +103,43 @@ class KeeVpnService : VpnService() {
         }
         guard.update(reason, vpnMissing, a11yOff = off)
         // Android hides app overlays on App info / device-admin / uninstall pages and refuses background
-        // launches there, and ColorOS's "Deactivate & uninstall" never calls onDisableRequested — so while
-        // paused, the only kick-out that works is locking the screen. A 1.5 s grace after every unlock
-        // means the user can always press Home and never gets trapped in a lock loop.
+        // launches there while unlocked; ColorOS's "Deactivate & uninstall" never calls onDisableRequested.
+        // So: show the "Keel password required" alert, and if they're still there ~1 s later, lock briefly —
+        // over the lock screen the alert opens GateActivity by itself, which resets Settings (App info /
+        // admin page / half-typed captcha gone) and asks for Keel's password.
         val removalPage = (fg == LockdownPolicy.SETTINGS_PKG && fgClass != null &&
                 (fgClass.contains("InstalledAppDetails") || fgClass.contains("DeviceAdmin", ignoreCase = true))) ||
             fg?.contains("packageinstaller") == true
         val keyguardLocked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
         val authorized = com.keel.lock.LockManager.isSettingsBypassActive(this)   // brother entered the password
-        if (!off || !removalPage || keyguardLocked || authorized) return
-        // Android won't let Keel draw over or open a screen on these pages while unlocked, so the most
-        // it can do is the "Keel password required" alert (tap opens the password screen). Repeat it
-        // every few seconds while they stay. (No screen locking — user's choice.)
-        if (com.keel.lock.LockManager.canShowGate(this) && now - gateBannerAt > 4_000L) {
-            gateBannerAt = now
-            Log.w("KeelLockdown", "removal page while paused ($fgClass) — Keel password alert")
-            fireGate()
+        if (!off || !removalPage || keyguardLocked || authorized) { gateBannerAt = 0L; removalSeenAt = 0L; return }
+        if (com.keel.lock.LockManager.canShowGate(this)) {
+            if (gateBannerAt == 0L) {
+                gateBannerAt = now
+                Log.w("KeelLockdown", "removal page while paused ($fgClass) — Keel password alert")
+                fireGate()
+            } else if (now - gateBannerAt >= 1_000L && now - lastLockMs > 3_000L) {
+                lastLockMs = now; gateBannerAt = 0L
+                Log.w("KeelLockdown", "still on removal page — lock + Keel password screen over lock screen")
+                getSystemService(android.app.NotificationManager::class.java).cancel(com.keel.ui.GateActivity.NOTIF_ID)
+                lockScreen()
+                mainHandler.postDelayed({ fireGate() }, 400L)
+            }
+        } else {
+            // No notification permission: locking is all Android allows; 1.5 s grace so Home always works
+            if (removalSeenAt == 0L) removalSeenAt = now
+            if (now - removalSeenAt >= 1_500L && now - lastLockMs > 2_000L) {
+                lastLockMs = now; removalSeenAt = 0L
+                Log.w("KeelLockdown", "removal page while paused ($fgClass), no alert permission — locking screen")
+                lockScreen()
+            }
         }
+    }
+
+    private fun lockScreen() {
+        try {
+            getSystemService(android.app.admin.DevicePolicyManager::class.java).lockNow()
+        } catch (e: Exception) { Log.w("KeelLockdown", "lockNow failed: ${e.message}") }
     }
 
     private val a11yObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {

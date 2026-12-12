@@ -523,7 +523,7 @@
             android:id="@+id/tvPaymentHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="For payments requiring no accessibility service"
+            android:text="Your accountability partner holds this password"
             android:textColor="@color/text_hint"
             android:textSize="11sp"
             android:gravity="center"

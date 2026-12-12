@@ -409,7 +409,15 @@ class KeeService : AccessibilityService() {
             return
         }
 
-        val treeHasVpnText = !className.contains("accessibility", ignoreCase = true) &&
+        // "Keel" on screen only matters on Keel's own pages (VPN list in wirelesssettings, App info and
+        // its sub-pages). Lists like App management just mention Keel among other apps — leave them usable;
+        // tapping Keel there opens App info, which is blocked above.
+        val pkgName = event.packageName?.toString() ?: ""
+        val keelDetailContext = pkgName != "com.android.settings" ||
+            className.contains("InstalledAppDetails") || className.contains("AppInfo", ignoreCase = true) ||
+            className.contains("AppDetail", ignoreCase = true)
+        val treeHasVpnText = keelDetailContext &&
+            !className.contains("accessibility", ignoreCase = true) &&
             !windowTitle.contains("accessibility", ignoreCase = true) &&
             rootInActiveWindow?.findAccessibilityNodeInfosByText("Keel")?.isNotEmpty() == true
 

@@ -24,6 +24,16 @@ object LockdownPolicy {
         "com.android.phone", "com.android.server.telecom",
     )
 
+    const val SETTINGS_PKG = "com.android.settings"
+
+    /**
+     * Settings screens on the way to Keel's switch. Verified on ColorOS 15: the accessibility list is
+     * Settings$AccessibilitySettingsActivity; "Downloaded apps" and the per-app switch are SubSettings;
+     * App info (one tap from the switch) is InstalledAppDetails/InstalledAppDetailsTop — not allowed.
+     */
+    fun isAccessibilityScreen(cls: String?): Boolean =
+        cls != null && (cls.contains("Accessibility", ignoreCase = true) || cls == "com.android.settings.SubSettings")
+
     val SYSTEM_PKGS = setOf("com.keel", "android", "com.android.systemui")
 
     val VPN_CONSENT_PKGS = setOf("com.keel", "com.android.vpndialogs", "com.oplus.wirelesssettings")
@@ -42,9 +52,14 @@ object LockdownPolicy {
         launcherPkgs: Set<String>,
         hiddenUntil: Long = 0L,
         hiddenAllow: Set<String> = emptySet(),
+        fgClass: String? = null,
     ): String? {
-        val harmless = fg == null || fg in SYSTEM_PKGS || fg in launcherPkgs || fg in PHONE_PKGS
-        if (now < hiddenUntil && (harmless || fg in hiddenAllow)) return null
+        // Settings registers a FallbackHome activity, so it shows up among launchers — never treat it as home
+        val harmless = fg == null || fg in SYSTEM_PKGS || (fg in launcherPkgs && fg != SETTINGS_PKG) || fg in PHONE_PKGS
+        // Inside Settings only the accessibility screens are let through — App info, device admin
+        // and uninstall are one tap away from there
+        val hiddenOk = fg in hiddenAllow && (fg != SETTINGS_PKG || isAccessibilityScreen(fgClass))
+        if (now < hiddenUntil && (harmless || hiddenOk)) return null
 
         if (vpnPermissionMissing) {
             // The Keel app / consent dialog must stay reachable to re-grant the VPN
@@ -52,6 +67,8 @@ object LockdownPolicy {
             return REASON_VPN_OFF
         }
         if (!a11yOff) return null
+        // The accessibility screens are the way back to protection — always reachable while paused
+        if (fg == SETTINGS_PKG && isAccessibilityScreen(fgClass)) return null
         if (now - offSinceMs >= PAYMENT_WINDOW_MS) return if (fg in PHONE_PKGS) null else REASON_TIME_UP
         if (harmless || fg in PAYMENT_PKGS) return null
         return REASON_NOT_PAYMENT

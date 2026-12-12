@@ -67,6 +67,8 @@ class KeeVpnService : VpnService() {
 
     private lateinit var guard: LockdownGuard
     @Volatile private var lastConsentNudgeMs = 0L
+    private var lastLockdownSig = ""
+    private var gateBannerAt = 0L
 
     // Runs every second, independent of the accessibility service, so payment mode can't be abused
     private val guardTick = object : Runnable {
@@ -82,13 +84,40 @@ class KeeVpnService : VpnService() {
         var offAt = statePrefs().getLong("a11y_off_at", 0L)
         if (off && offAt == 0L) { offAt = now; statePrefs().edit().putLong("a11y_off_at", now).apply() }
         if (!off && offAt != 0L) { offAt = 0L; statePrefs().edit().remove("a11y_off_at").apply() }
-        val vpnMissing = prepare(this) != null
+        // Only after Keel's VPN has run once — on a fresh install the user still has setup to finish
+        val vpnMissing = prepare(this) != null && statePrefs().getBoolean("vpn_set_up", false)
+        val fg = guard.foreground()
+        val fgClass = guard.lastFgClass
         val reason = LockdownPolicy.reason(
             now = now, a11yOff = off, offSinceMs = offAt, vpnPermissionMissing = vpnMissing,
-            fg = guard.foreground(), launcherPkgs = guard.launcherPkgs,
+            fg = fg, launcherPkgs = guard.launcherPkgs,
             hiddenUntil = guard.hiddenUntil, hiddenAllow = guard.hiddenAllow,
+            fgClass = fgClass,
         )
+        val sig = "$off|$fg|$fgClass|$reason|${guard.isHidden()}"
+        if (sig != lastLockdownSig) {
+            lastLockdownSig = sig
+            Log.i("KeelLockdown", "tick off=$off fg=$fg cls=$fgClass hidden=${guard.isHidden()} reason=$reason")
+        }
         guard.update(reason, vpnMissing, a11yOff = off)
+        // Android hides app overlays on App info / device-admin / uninstall pages and refuses background
+        // launches there, and ColorOS's "Deactivate & uninstall" never calls onDisableRequested — so while
+        // paused, the only kick-out that works is locking the screen. A 1.5 s grace after every unlock
+        // means the user can always press Home and never gets trapped in a lock loop.
+        val removalPage = (fg == LockdownPolicy.SETTINGS_PKG && fgClass != null &&
+                (fgClass.contains("InstalledAppDetails") || fgClass.contains("DeviceAdmin", ignoreCase = true))) ||
+            fg?.contains("packageinstaller") == true
+        val keyguardLocked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+        val authorized = com.keel.lock.LockManager.isSettingsBypassActive(this)   // brother entered the password
+        if (!off || !removalPage || keyguardLocked || authorized) return
+        // Android won't let Keel draw over or open a screen on these pages while unlocked, so the most
+        // it can do is the "Keel password required" alert (tap opens the password screen). Repeat it
+        // every few seconds while they stay. (No screen locking — user's choice.)
+        if (com.keel.lock.LockManager.canShowGate(this) && now - gateBannerAt > 4_000L) {
+            gateBannerAt = now
+            Log.w("KeelLockdown", "removal page while paused ($fgClass) — Keel password alert")
+            fireGate()
+        }
     }
 
     private val a11yObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -162,6 +191,26 @@ class KeeVpnService : VpnService() {
         try { vpnFd?.close() } catch (_: Exception) {}
         vpnFd = null
         Log.i(TAG, "accessibility OFF — payment mode, VPN tunnel closed")
+    }
+
+    private fun fireGate() {
+        try {
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            nm.createNotificationChannel(android.app.NotificationChannel(
+                com.keel.ui.GateActivity.CHANNEL, "Keel lock", android.app.NotificationManager.IMPORTANCE_HIGH))
+            val pi = PendingIntent.getActivity(this, 12,
+                Intent(this, com.keel.ui.GateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val n = android.app.Notification.Builder(this, com.keel.ui.GateActivity.CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentTitle("Keel password required")
+                .setCategory(android.app.Notification.CATEGORY_ALARM)
+                .setFullScreenIntent(pi, true)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(com.keel.ui.GateActivity.NOTIF_ID, n)
+        } catch (e: Exception) { Log.w("KeelLockdown", "gate notification failed: ${e.message}") }
     }
 
     private fun goForeground() {
@@ -260,6 +309,7 @@ class KeeVpnService : VpnService() {
 
         vpnControlled = true
         running = true
+        statePrefs().edit().putBoolean("vpn_set_up", true).apply()
         Thread(::dnsLoop, "keel-dns").start()
         Log.i(TAG, "VPN started")
     }

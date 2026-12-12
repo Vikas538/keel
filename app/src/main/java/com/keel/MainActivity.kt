@@ -361,6 +361,7 @@ class MainActivity : AppCompatActivity() {
                     "3. Come back here"
                 )
                 .setPositiveButton("Open Settings") { _, _ ->
+                    com.keel.lock.LockManager.setAppInfoPass(this)
                     startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.parse("package:$packageName")

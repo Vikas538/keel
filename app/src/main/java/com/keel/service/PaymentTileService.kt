@@ -13,7 +13,7 @@ class PaymentTileService : TileService() {
         @Suppress("DEPRECATION")
         val usage = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
             android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
-        return usage && Settings.canDrawOverlays(this)
+        return usage && Settings.canDrawOverlays(this) && com.keel.lock.LockManager.canShowGate(this)
     }
 
     override fun onStartListening() {
@@ -51,7 +51,7 @@ class PaymentTileService : TileService() {
             val pi = PendingIntent.getActivity(
                 this, 0,
                 Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 },
                 PendingIntent.FLAG_IMMUTABLE
             )

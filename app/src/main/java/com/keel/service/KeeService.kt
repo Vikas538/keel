@@ -39,6 +39,7 @@ class KeeService : AccessibilityService() {
             "com.coloros.settings",
             "com.oppo.settings",
             "com.oplus.wirelesssettings",   // ColorOS hosts VPN settings here
+            "com.google.android.packageinstaller", "com.android.packageinstaller",  // uninstall dialog
         )
 
         var instance: KeeService? = null
@@ -82,15 +83,17 @@ class KeeService : AccessibilityService() {
             android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
     }
 
-    private fun missingSetup() = !hasUsageAccess() || !android.provider.Settings.canDrawOverlays(this)
+    private fun missingSetup() = !hasUsageAccess() || !android.provider.Settings.canDrawOverlays(this) ||
+        !com.keel.lock.LockManager.canShowGate(this)
 
     private val setupTick = object : Runnable {
         override fun run() {
             try {
                 val needUsage = !hasUsageAccess()
                 val needOverlay = !android.provider.Settings.canDrawOverlays(this@KeeService)
-                if (!needUsage && !needOverlay) setupGuard.hide()
-                else if (!setupGuard.isHidden()) setupGuard.showSetup(needUsage, needOverlay)
+                val needGate = !com.keel.lock.LockManager.canShowGate(this@KeeService)
+                if (!needUsage && !needOverlay && !needGate) setupGuard.hide()
+                else if (!setupGuard.isHidden()) setupGuard.showSetup(needUsage, needOverlay, needGate)
             } catch (e: Exception) { Log.w(TAG, "setup tick: ${e.message}") }
             warnHandler.postDelayed(this, 1_000L)
         }
@@ -361,6 +364,26 @@ class KeeService : AccessibilityService() {
         val windowTitle = rootInActiveWindow?.window?.title?.toString() ?: ""
         Log.d(TAG, "checkSettings cls=$className title=$windowTitle")
 
+        // Keel's App info (Uninstall / Force stop) and the device-admin Deactivate page are the
+        // removal path — block them before any setup/VPN exemption can let them through
+        val root0 = rootInActiveWindow
+        fun has(t: String) = root0?.findAccessibilityNodeInfosByText(t)?.isNotEmpty() == true
+        val isAdminPage = className.contains("DeviceAdmin", ignoreCase = true)
+        val inInstaller = event.packageName?.toString()?.contains("packageinstaller") == true
+        // Real App info page has both buttons (per-app grant sub-pages don't). The admin *activation*
+        // page also says "Uninstall app" but must stay usable. Keel's battery-setup button opens App info
+        // on purpose, so it gets a short pass — the uninstall dialog and Deactivate page never do.
+        val appInfoPass = !inInstaller && LockManager.isAppInfoPassActive(this)
+        val keelAppInfo = !isAdminPage && has("Keel") && (
+            (inInstaller && has("Uninstall")) ||
+            (!appInfoPass && has("Uninstall") && has("Force stop")))
+        val adminDeactivate = isAdminPage && has("Deactivate")
+        if (keelAppInfo || adminDeactivate) {
+            Log.w(TAG, "removal page blocked (appInfo=$keelAppInfo adminDeactivate=$adminDeactivate)")
+            kickOutToPassword()
+            return
+        }
+
         // Without VPN permission there's no Keel VPN to protect, and the consent dialog
         // ("allow Keel to set up a VPN") lives in the same package — don't block re-granting it.
         val isAccessibilityPage = className.contains("accessibility", ignoreCase = true) ||
@@ -371,6 +394,10 @@ class KeeService : AccessibilityService() {
             val root = rootInActiveWindow
             val isGrantPage = windowTitle.contains("Usage access", true) ||
                 windowTitle.contains("Display over other apps", true) ||
+                windowTitle.contains("Notification", true) || windowTitle.contains("full screen", true) ||
+                windowTitle.contains("full-screen", true) ||
+                root?.findAccessibilityNodeInfosByText("full screen")?.isNotEmpty() == true ||
+                root?.findAccessibilityNodeInfosByText("Allow notifications")?.isNotEmpty() == true ||
                 root?.findAccessibilityNodeInfosByText("Permit usage access")?.isNotEmpty() == true ||
                 (root?.findAccessibilityNodeInfosByText("Display over other apps")?.isNotEmpty() == true &&
                  root.findAccessibilityNodeInfosByText("Uninstall").isNullOrEmpty() &&
@@ -397,7 +424,10 @@ class KeeService : AccessibilityService() {
 
         Log.d(TAG, "isProtectedPage=$isProtectedPage")
         if (!isProtectedPage) return
+        kickOutToPassword()
+    }
 
+    private fun kickOutToPassword() {
         performGlobalAction(GLOBAL_ACTION_HOME)
         // Always kick out; only throttle re-launching the password screen
         if (System.currentTimeMillis() - settingsDialogShownAt < 3_000L) return

@@ -16,6 +16,27 @@ object LockManager {
     fun clearSettingsBypass(ctx: Context) =
         prefs(ctx).edit().putLong("settings_bypass_until", 0L).apply()
 
+    /** Notifications + full-screen intents let Keel open its password screen over the lock screen. */
+    fun canShowGate(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return false
+        return android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()
+    }
+
+    fun markDisableAttempt(ctx: Context) =
+        prefs(ctx).edit().putLong("disable_attempt_until", System.currentTimeMillis() + 60_000L).apply()
+
+    fun isDisableAttemptActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("disable_attempt_until", 0L)
+
+    /** Short window where Keel's own battery-setup button may open Keel's App info. */
+    fun setAppInfoPass(ctx: Context) =
+        prefs(ctx).edit().putLong("app_info_pass_until", System.currentTimeMillis() + 90_000L).apply()
+
+    fun isAppInfoPassActive(ctx: Context): Boolean =
+        !ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) &&
+        System.currentTimeMillis() < prefs(ctx).getLong("app_info_pass_until", 0L)
+
     fun isSettingsBypassActive(ctx: Context): Boolean =
         System.currentTimeMillis() < prefs(ctx).getLong("settings_bypass_until", 0L)
 

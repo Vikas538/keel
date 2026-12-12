@@ -29,6 +29,8 @@ class LockdownGuard(
     private var view: View? = null
     private var shownKey: String? = null
     private var lastFg: String? = null
+    /** Activity class of the foreground screen (tells Settings' accessibility page from App info) */
+    var lastFgClass: String? = null; private set
     private var lastQueryMs = System.currentTimeMillis() - 60_000L
     private var warnedNoOverlay = false
 
@@ -38,7 +40,9 @@ class LockdownGuard(
     val launcherPkgs: Set<String> by lazy {
         ctx.packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
-        ).map { it.activityInfo.packageName }.toSet()
+        ).map { it.activityInfo.packageName }
+         .filter { it != LockdownPolicy.SETTINGS_PKG }   // Settings has a FallbackHome activity
+         .toSet()
     }
 
     fun isShowing() = view != null
@@ -53,7 +57,7 @@ class LockdownGuard(
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) lastFg = e.packageName
+            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) { lastFg = e.packageName; lastFgClass = e.className }
         }
         return lastFg
     }
@@ -68,15 +72,15 @@ class LockdownGuard(
         }
         // With accessibility already on, the accessibility page is password-protected — don't offer it
         if (a11yOff) buttons += "Turn on protection" to {
-            hideFor(30_000L, setOf("com.android.settings"))
-            launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            hideFor(30_000L, setOf(LockdownPolicy.SETTINGS_PKG))
+            launch(keelAccessibilityPage())
         }
         buttons += callButton()
         show("lock:$reason:$vpnMissing:$a11yOff", "Keel is paused", reason, buttons)
     }
 
     /** Setup screen (KeeService): can't be dismissed until both permissions are granted. */
-    fun showSetup(needUsage: Boolean, needOverlay: Boolean) {
+    fun showSetup(needUsage: Boolean, needOverlay: Boolean, needGate: Boolean = false) {
         val buttons = mutableListOf<Pair<String, () -> Unit>>()
         if (needUsage) buttons += "Allow Usage access" to {
             hideFor(45_000L, setOf("com.android.settings"))
@@ -86,10 +90,19 @@ class LockdownGuard(
             hideFor(45_000L, setOf("com.android.settings"))
             launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
         }
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        if (needGate && !nm.areNotificationsEnabled()) buttons += "Allow notifications" to {
+            hideFor(45_000L, setOf("com.android.settings"))
+            launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        } else if (needGate) buttons += "Allow full-screen notifications" to {
+            hideFor(45_000L, setOf("com.android.settings"))
+            launch(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:${ctx.packageName}")))
+        }
         buttons += callButton()
         val what = listOfNotNull(if (needUsage) "Usage access" else null,
-                                 if (needOverlay) "Display over other apps (find Keel in the list)" else null)
-        show("setup:$needUsage:$needOverlay", "Keel needs permission",
+                                 if (needOverlay) "Display over other apps (find Keel in the list)" else null,
+                                 if (needGate) "Notifications + full-screen notifications" else null)
+        show("setup:$needUsage:$needOverlay:$needGate", "Keel needs permission",
             "Turn on: ${what.joinToString(" and ")}.\nYour phone stays blocked until you do.", buttons)
     }
 
@@ -104,6 +117,12 @@ class LockdownGuard(
         hideFor(60_000L, LockdownPolicy.PHONE_PKGS)
         launch(Intent(Intent.ACTION_DIAL))
     }
+
+    // ACCESSIBILITY_DETAILS_SETTINGS (straight to Keel's switch) needs a system-only permission,
+    // so open the list; the policy keeps everything except accessibility screens blocked
+    // CLEAR_TASK: otherwise Settings resumes wherever it was left (e.g. App info)
+    private fun keelAccessibilityPage() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     private fun launch(i: Intent) = ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
